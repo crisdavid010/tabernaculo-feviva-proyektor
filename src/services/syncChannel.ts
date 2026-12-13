@@ -10,6 +10,7 @@ const instanceSenderId = `feviva-${Date.now()}-${Math.random().toString(36).slic
 
 export interface SyncTransport {
   publishState: (liveState: LiveProjectionState) => void;
+  sendMessage: (message: Omit<SyncMessage, 'senderId' | 'timestamp'>) => void;
   requestState: () => void;
   sendPing: () => void;
   sendPong: () => void;
@@ -69,6 +70,10 @@ export function resolveMediaRef(url: string | undefined): string {
 }
 
 function sanitizeBackgroundForStorage(bg: SlideBackground): SlideBackground {
+  // Nunca persistir ni compartir blob: URLs entre ventanas
+  if (bg.value.startsWith('blob:')) {
+    return { ...bg, value: '' };
+  }
   if (bg.mediaId && bg.value.startsWith('data:') && bg.value.length >= HEAVY_DATA_URL_THRESHOLD) {
     return { ...bg, value: '' };
   }
@@ -252,6 +257,18 @@ export function createSyncTransport(): SyncTransport {
         senderId: instanceSenderId,
         timestamp: liveState.timestamp || Date.now(),
       });
+    },
+    sendMessage(message) {
+      if (!channel) return;
+      try {
+        channel.postMessage({
+          ...message,
+          senderId: instanceSenderId,
+          timestamp: Date.now(),
+        });
+      } catch {
+        // Ignorar si falla clonado
+      }
     },
     requestState() {
       postToChannelAndStorage({

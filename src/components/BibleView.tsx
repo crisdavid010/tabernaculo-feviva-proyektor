@@ -46,24 +46,33 @@ type TestamentFilter = 'all' | 'AT' | 'NT';
 export function BibleView(props: BibleViewProps) {
   if (!props.bible || props.bible.books.length === 0) {
     return (
-      <div className="flex-1 flex items-center justify-center p-8 bg-[#0A192F]">
-        <div className="max-w-lg w-full p-8 rounded-2xl bg-[#112240] border border-[#D4AF37]/30 text-center space-y-5">
-          <div className="w-14 h-14 mx-auto rounded-full bg-[#0A192F] border border-[#D4AF37]/40 flex items-center justify-center">
-            <BookOpen className="w-7 h-7 text-[#F3D06B]" />
+      <div className="flex-1 flex items-center justify-center p-8 bg-[#0c0d11]/40">
+        <div className="max-w-lg w-full p-9 rounded-[2px] bg-[#13151b] border border-[#d4af37]/45 text-center space-y-5 shadow-[0_16px_40px_rgba(0,0,0,0.45)]">
+          <div className="w-14 h-14 mx-auto rounded-[2px] bg-[#191c24] border border-[#d4af37]/50 flex items-center justify-center">
+            <BookOpen className="w-6 h-6 text-[#d4af37]" />
           </div>
           <div className="space-y-2">
-            <h2 className="text-lg font-semibold text-white">No hay Biblia cargada</h2>
-            <p className="text-sm text-slate-300 leading-relaxed">
-              Importa tu archivo <span className="font-[family-name:var(--font-mono)] text-[#F3D06B]">RV1960 (.json)</span> desde el gestor de datos para buscar por libro, capítulo, versículo, cita rápida o palabra clave.
+            <p className="font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.18em] text-[#d4af37]">
+              Módulo Bíblico
+            </p>
+            <h2 className="font-[family-name:var(--font-display)] text-xl tracking-[0.06em] text-[#f5f6f8]">
+              No hay Biblia cargada
+            </h2>
+            <p className="text-[15px] text-[#828795] leading-relaxed">
+              Importa tu archivo{' '}
+              <span className="font-[family-name:var(--font-mono)] text-xs text-[#d4af37]">
+                RV1960 (.json)
+              </span>{' '}
+              desde el gestor de datos para buscar por libro, capítulo, versículo, cita rápida o palabra clave.
             </p>
           </div>
-          <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
             <button
               type="button"
               onClick={props.onOpenDataManager}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-[#0A192F] bg-[#D4AF37] hover:bg-[#F3D06B] rounded-lg cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-4 py-2.5 font-[family-name:var(--font-mono)] text-[11px] font-bold uppercase tracking-[0.12em] text-[#0c0d11] bg-[#d4af37] hover:bg-[#e5c458] rounded-[2px] cursor-pointer whitespace-nowrap"
             >
-              <Upload className="w-4 h-4" />
+              <Upload className="w-3.5 h-3.5" />
               <span>Importar Biblia (.json)</span>
             </button>
             <button
@@ -71,7 +80,7 @@ export function BibleView(props: BibleViewProps) {
               onClick={() => {
                 void props.onLoadQuickSample();
               }}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-medium text-[#F3D06B] bg-[#0A192F] hover:bg-[#1A3158] border border-[#D4AF37]/40 rounded-lg cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-4 py-2.5 font-[family-name:var(--font-mono)] text-[11px] uppercase tracking-[0.12em] text-[#f5f6f8] bg-[#191c24] hover:border-[#d4af37]/60 hover:text-[#d4af37] border border-[rgba(245,246,248,0.08)] rounded-[2px] cursor-pointer whitespace-nowrap"
             >
               <span>Cargar muestra rápida</span>
             </button>
@@ -626,19 +635,20 @@ function BibleViewContent({
         : 'Muestra interna';
 
   return (
-    <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden bg-[#0A192F]">
-      {/* Columna izquierda: Fuente RV1960 + Lista de libros */}
-      <aside className="w-full lg:w-[292px] shrink-0 flex flex-col bg-[#112240]/70 border-r border-white/10 overflow-hidden">
-        <div className="p-4 border-b border-white/10 space-y-3 shrink-0">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-white">Módulo Bíblico</h2>
-            <span className="text-xs text-[#F3D06B] font-semibold">
-              {bible.abbreviation || bible.version}
-            </span>
+    <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden bg-transparent">
+      {/* Columna izquierda: 340px Sidebar Variation 3 */}
+      <aside className="w-full lg:w-[340px] shrink-0 flex flex-col bg-[#13151b]/45 border-r border-[rgba(245,246,248,0.08)] overflow-hidden">
+        <div className="p-6 border-b border-[rgba(245,246,248,0.08)] shrink-0">
+          <div className="flex items-center justify-between font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.18em] text-[#d4af37] mb-2.5">
+            <span>Módulo Bíblico</span>
+            <span>{bible.abbreviation || bible.version}</span>
           </div>
 
-          <div className="text-[11px] text-[#8BA0C2] leading-relaxed space-y-0.5 tabular-nums">
-            <p className="text-slate-200 font-medium">{bible.name}</p>
+          <h2 className="font-[family-name:var(--font-display)] text-xl tracking-[0.05em] text-[#f5f6f8] font-semibold">
+            {bible.name}
+          </h2>
+
+          <div className="mt-2 font-[family-name:var(--font-mono)] text-[10.5px] tracking-[0.08em] text-[#828795] leading-relaxed tabular-nums">
             <p>
               {sourceLabel} · {bible.books.length} {bible.books.length === 1 ? 'libro' : 'libros'}
               {totalVersesLabel ? ` · ${totalVersesLabel} vers.` : ''}
@@ -646,13 +656,13 @@ function BibleViewContent({
             {bible.church && <p>{bible.church}</p>}
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2 mt-4">
             <button
               type="button"
               onClick={() => jsonInputRef.current?.click()}
-              className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-2.5 text-xs font-semibold text-[#071222] bg-[#D4AF37] hover:bg-[#F3D06B] rounded-lg cursor-pointer transition-colors whitespace-nowrap"
+              className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-3.5 bg-[#191c24] hover:border-[#d4af37]/60 hover:text-[#d4af37] border border-[rgba(245,246,248,0.08)] text-[#f5f6f8] font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-[0.12em] rounded-[2px] cursor-pointer transition-colors whitespace-nowrap"
             >
-              <Upload className="w-3.5 h-3.5 shrink-0" />
+              <Upload className="w-3.5 h-3.5 text-[#d4af37] shrink-0" />
               <span>Importar .json</span>
             </button>
             <button
@@ -661,7 +671,7 @@ function BibleViewContent({
               disabled={isLoadingPublicBible}
               title="Recargar /rv1960.json desde public/"
               aria-label="Recargar /rv1960.json"
-              className="p-2 text-slate-200 hover:text-[#F3D06B] bg-[#0A192F] border border-white/15 rounded-lg cursor-pointer disabled:opacity-50"
+              className="w-10 h-[38px] inline-flex items-center justify-center text-[#828795] hover:text-[#d4af37] bg-[#191c24] border border-[rgba(245,246,248,0.08)] hover:border-[#d4af37]/50 rounded-[2px] cursor-pointer disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoadingPublicBible ? 'animate-spin' : ''}`} />
             </button>
@@ -681,7 +691,7 @@ function BibleViewContent({
                 }}
                 title="Usar muestra RV1960 integrada"
                 aria-label="Usar muestra RV1960"
-                className="p-2 text-slate-300 hover:text-white bg-[#0A192F] border border-white/15 rounded-lg cursor-pointer"
+                className="w-10 h-[38px] inline-flex items-center justify-center text-[#828795] hover:text-[#f5f6f8] bg-[#191c24] border border-[rgba(245,246,248,0.08)] rounded-[2px] cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
               </button>
@@ -696,7 +706,7 @@ function BibleViewContent({
           />
 
           {/* Filtro por testamento */}
-          <div className="grid grid-cols-3 gap-1 p-1 bg-[#071222] rounded-lg">
+          <div className="grid grid-cols-3 mt-3.5 p-[2px] bg-[#0c0d11] border border-[rgba(245,246,248,0.08)] rounded-[2px]">
             {[
               { id: 'all' as const, label: 'Todos' },
               { id: 'AT' as const, label: 'AT' },
@@ -706,10 +716,10 @@ function BibleViewContent({
                 key={opt.id}
                 type="button"
                 onClick={() => setTestamentFilter(opt.id)}
-                className={`py-1 text-[11px] font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                className={`py-1.5 font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.14em] rounded-[2px] transition-colors cursor-pointer whitespace-nowrap ${
                   testamentFilter === opt.id
-                    ? 'bg-[#1A3158] text-[#F3D06B]'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-[#191c24] text-[#d4af37] font-semibold'
+                    : 'text-[#828795] hover:text-[#f5f6f8]'
                 }`}
               >
                 {opt.label}
@@ -719,9 +729,9 @@ function BibleViewContent({
         </div>
 
         {/* Lista de libros */}
-        <div className="flex-1 overflow-y-auto divide-y divide-white/[0.06]">
+        <div className="flex-1 overflow-y-auto">
           {filteredBooks.length === 0 ? (
-            <div className="p-5 text-center text-xs text-slate-400">
+            <div className="p-6 text-center font-[family-name:var(--font-mono)] text-[11px] text-[#828795]">
               No hay libros en este testamento dentro del archivo cargado.
             </div>
           ) : (
@@ -732,12 +742,16 @@ function BibleViewContent({
                   key={book.abbrev}
                   type="button"
                   onClick={() => handleBookChange(book.abbrev)}
-                  className={`w-full px-4 py-2.5 flex items-center justify-between text-left transition-colors cursor-pointer ${
-                    active ? 'bg-[#1A3158] text-[#F3D06B]' : 'text-slate-200 hover:bg-[#112240]'
+                  className={`w-full px-6 py-3.5 flex items-center justify-between text-left border-b border-[rgba(245,246,248,0.08)] transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#191c24] text-[#d4af37] border-l-2 border-l-[#d4af37]'
+                      : 'text-[#f5f6f8] hover:bg-[#191c24]/70 hover:text-[#d4af37]'
                   }`}
                 >
-                  <span className="text-sm font-medium">{book.name}</span>
-                  <span className="text-[11px] text-[#8BA0C2] tabular-nums">
+                  <span className="font-[family-name:var(--font-display)] text-[14.5px] tracking-[0.04em]">
+                    {book.name}
+                  </span>
+                  <span className="font-[family-name:var(--font-mono)] text-[10.5px] tracking-[0.06em] text-[#828795] tabular-nums">
                     {book.chapters.length} {book.chapters.length === 1 ? 'cap.' : 'caps.'}
                   </span>
                 </button>
@@ -747,32 +761,32 @@ function BibleViewContent({
         </div>
       </aside>
 
-      {/* Panel principal: Buscador rápido por cita o palabra + Selectores L/C/V + Navegación versículo a versículo */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <div className="p-5 border-b border-white/10 space-y-3.5 shrink-0">
+      {/* Panel principal: Search shelf + Tools strip + Reading stage */}
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-[#0c0d11]/40">
+        <div className="px-6 lg:px-9 py-5 border-b border-[rgba(245,246,248,0.08)] bg-[#13151b]/30 space-y-4 shrink-0">
           {/* Buscador rápido por cita o palabra clave */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
               if (parsedReference) jumpToReference(true);
             }}
-            className="flex flex-wrap sm:flex-nowrap items-center gap-2"
+            className="flex flex-wrap sm:flex-nowrap items-center gap-2.5"
           >
             <div className="relative flex-1 min-w-[220px]">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-4 h-4 text-[#d4af37] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder='Buscar cita (ej. "Juan 3:16", "Génesis 1:1") o palabra clave...'
-                className="w-full pl-10 pr-4 py-2.5 text-sm text-white placeholder:text-slate-400 bg-[#112240] border border-white/15 rounded-xl focus:border-[#D4AF37] focus:outline-none"
+                className="w-full pl-11 pr-4 py-3 font-[family-name:var(--font-mono)] text-[13px] tracking-[0.03em] text-[#f5f6f8] placeholder:text-[#828795] bg-[#13151b] border border-[rgba(245,246,248,0.08)] rounded-[2px] focus:border-[#d4af37] focus:outline-none"
               />
             </div>
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="px-3 py-2.5 text-xs font-medium text-slate-300 hover:text-white bg-[#112240] border border-white/15 rounded-xl cursor-pointer whitespace-nowrap"
+                className="px-3.5 py-3 font-[family-name:var(--font-mono)] text-[11px] uppercase tracking-[0.12em] text-[#828795] hover:text-[#f5f6f8] bg-[#191c24] border border-[rgba(245,246,248,0.08)] rounded-[2px] cursor-pointer whitespace-nowrap"
               >
                 Limpiar
               </button>
@@ -781,9 +795,9 @@ function BibleViewContent({
 
           {/* Coincidencia directa por cita */}
           {parsedReference && (
-            <div className="px-4 py-3 rounded-xl bg-[#1A3158] border border-[#D4AF37]/60 flex flex-wrap items-center justify-between gap-3">
+            <div className="px-5 py-3.5 rounded-[2px] bg-[#191c24] border border-[#d4af37]/70 flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-[#F3D06B]">
+                <p className="font-[family-name:var(--font-display)] text-sm font-semibold tracking-[0.05em] text-[#d4af37]">
                   Cita encontrada: {parsedReference.book.name} {parsedReference.chapter}
                   {parsedReference.startVerse
                     ? `:${parsedReference.startVerse}${
@@ -793,7 +807,7 @@ function BibleViewContent({
                       }`
                     : ''}
                 </p>
-                <p className="text-xs text-slate-200 mt-0.5 line-clamp-1">
+                <p className="text-[15px] italic text-[#f5f6f8]/90 mt-1 line-clamp-1">
                   {parsedReference.book.chapters
                     .find((c) => c.chapter === parsedReference.chapter)
                     ?.verses.find((v) => v.verse === (parsedReference.startVerse ?? 1))?.text ?? ''}
@@ -803,22 +817,22 @@ function BibleViewContent({
                 <button
                   type="button"
                   onClick={() => jumpToReference(false)}
-                  className="px-3 py-1.5 text-xs font-medium text-slate-100 bg-[#0A192F] hover:bg-[#112240] border border-white/15 rounded-lg cursor-pointer whitespace-nowrap"
+                  className="px-3 py-2 font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-[0.1em] text-[#f5f6f8] bg-[#13151b] hover:border-[#d4af37]/50 border border-[rgba(245,246,248,0.08)] rounded-[2px] cursor-pointer whitespace-nowrap"
                 >
                   Ir al pasaje
                 </button>
                 <button
                   type="button"
                   onClick={handleAddReferenceToRundown}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-slate-100 bg-[#0A192F] hover:bg-[#112240] border border-white/15 rounded-lg cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-[0.1em] text-[#f5f6f8] bg-[#13151b] hover:border-[#d4af37]/50 border border-[rgba(245,246,248,0.08)] rounded-[2px] cursor-pointer whitespace-nowrap"
                 >
-                  <ListPlus className="w-3.5 h-3.5 text-[#F3D06B]" />
+                  <ListPlus className="w-3.5 h-3.5 text-[#d4af37]" />
                   <span>Cola</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => jumpToReference(true)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-[#071222] bg-[#D4AF37] hover:bg-[#F3D06B] rounded-lg cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 font-[family-name:var(--font-mono)] text-[10.5px] font-bold uppercase tracking-[0.1em] text-[#0c0d11] bg-[#d4af37] hover:bg-[#e5c458] rounded-[2px] cursor-pointer whitespace-nowrap"
                 >
                   <Play className="w-3.5 h-3.5" />
                   <span>Proyectar</span>
@@ -828,13 +842,15 @@ function BibleViewContent({
           )}
 
           {/* Selectores directos: Libro · Capítulo · Versículo */}
-          <div className="flex flex-wrap items-end gap-2.5">
-            <label className="min-w-[160px]">
-              <span className="block text-[10px] text-[#8BA0C2] mb-1">Libro</span>
+          <div className="flex flex-wrap items-end gap-3.5">
+            <label className="min-w-[180px] sm:w-[200px]">
+              <span className="block font-[family-name:var(--font-mono)] text-[9.5px] uppercase tracking-[0.16em] text-[#828795] mb-1.5">
+                Libro
+              </span>
               <select
                 value={selectedBook?.abbrev ?? ''}
                 onChange={(e) => handleBookChange(e.target.value)}
-                className="w-full px-3 py-2 text-xs text-white bg-[#112240] border border-white/15 rounded-lg cursor-pointer focus:border-[#D4AF37] focus:outline-none"
+                className="w-full px-3 py-2.5 font-[family-name:var(--font-mono)] text-xs text-[#f5f6f8] bg-[#13151b] border border-[rgba(245,246,248,0.08)] rounded-[2px] cursor-pointer focus:border-[#d4af37] focus:outline-none"
               >
                 {bible.books.map((b) => (
                   <option key={b.abbrev} value={b.abbrev}>
@@ -844,12 +860,14 @@ function BibleViewContent({
               </select>
             </label>
 
-            <label className="w-[104px]">
-              <span className="block text-[10px] text-[#8BA0C2] mb-1">Capítulo</span>
+            <label className="w-[116px]">
+              <span className="block font-[family-name:var(--font-mono)] text-[9.5px] uppercase tracking-[0.16em] text-[#828795] mb-1.5">
+                Capítulo
+              </span>
               <select
                 value={activeChapter?.chapter ?? 1}
                 onChange={(e) => handleChapterChange(Number(e.target.value))}
-                className="w-full px-3 py-2 text-xs font-[family-name:var(--font-mono)] tabular-nums text-white bg-[#112240] border border-white/15 rounded-lg cursor-pointer focus:border-[#D4AF37] focus:outline-none"
+                className="w-full px-3 py-2.5 font-[family-name:var(--font-mono)] text-xs tabular-nums text-[#f5f6f8] bg-[#13151b] border border-[rgba(245,246,248,0.08)] rounded-[2px] cursor-pointer focus:border-[#d4af37] focus:outline-none"
               >
                 {(selectedBook?.chapters ?? []).map((ch) => (
                   <option key={ch.chapter} value={ch.chapter}>
@@ -859,12 +877,14 @@ function BibleViewContent({
               </select>
             </label>
 
-            <label className="w-[104px]">
-              <span className="block text-[10px] text-[#8BA0C2] mb-1">Versículo</span>
+            <label className="w-[116px]">
+              <span className="block font-[family-name:var(--font-mono)] text-[9.5px] uppercase tracking-[0.16em] text-[#828795] mb-1.5">
+                Versículo
+              </span>
               <select
                 value={activeVerse?.verse ?? 1}
                 onChange={(e) => handleVerseSelect(Number(e.target.value), projectOnStep)}
-                className="w-full px-3 py-2 text-xs font-[family-name:var(--font-mono)] tabular-nums text-white bg-[#112240] border border-white/15 rounded-lg cursor-pointer focus:border-[#D4AF37] focus:outline-none"
+                className="w-full px-3 py-2.5 font-[family-name:var(--font-mono)] text-xs tabular-nums text-[#f5f6f8] bg-[#13151b] border border-[rgba(245,246,248,0.08)] rounded-[2px] cursor-pointer focus:border-[#d4af37] focus:outline-none"
               >
                 {(activeChapter?.verses ?? []).map((v) => (
                   <option key={v.verse} value={v.verse}>
@@ -875,15 +895,15 @@ function BibleViewContent({
             </label>
 
             {/* Navegación versículo a versículo */}
-            <div className="flex items-center gap-1.5 ml-auto">
+            <div className="flex items-center gap-2 ml-auto">
               <button
                 type="button"
                 disabled={!prevTarget}
                 onClick={() => handleStepVerse(-1, true)}
                 title="Ir y proyectar el versículo anterior en vivo"
-                className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-white bg-[#112240] hover:bg-[#1A3158] disabled:opacity-40 disabled:cursor-not-allowed border border-white/15 rounded-lg cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 font-[family-name:var(--font-mono)] text-[11px] uppercase tracking-[0.12em] text-[#f5f6f8] bg-[#191c24] hover:border-[#d4af37]/60 disabled:opacity-40 disabled:cursor-not-allowed border border-[rgba(245,246,248,0.08)] rounded-[2px] cursor-pointer whitespace-nowrap"
               >
-                <ChevronLeft className="w-4 h-4" />
+                <ChevronLeft className="w-3.5 h-3.5" />
                 <span>Anterior</span>
               </button>
               <button
@@ -891,74 +911,19 @@ function BibleViewContent({
                 disabled={!nextTarget}
                 onClick={() => handleStepVerse(1, true)}
                 title="Ir y proyectar el versículo siguiente en vivo"
-                className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold text-[#071222] bg-[#D4AF37] hover:bg-[#F3D06B] disabled:opacity-40 disabled:cursor-not-allowed rounded-lg cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 font-[family-name:var(--font-mono)] text-[11px] font-bold uppercase tracking-[0.12em] text-[#0c0d11] bg-[#d4af37] hover:bg-[#e5c458] disabled:opacity-40 disabled:cursor-not-allowed border border-[#d4af37] rounded-[2px] cursor-pointer whitespace-nowrap"
               >
                 <span>Siguiente</span>
-                <ChevronRight className="w-4 h-4" />
+                <ChevronRight className="w-3.5 h-3.5" />
               </button>
             </div>
           </div>
 
-          {/* Control de auto-proyección al navegar + aviso de estado */}
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <label className="inline-flex items-center gap-2 text-slate-300 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={projectOnStep}
-                onChange={(e) => setProjectOnStep(e.target.checked)}
-                className="accent-[#D4AF37] rounded cursor-pointer"
-              />
-              <span>Proyectar automáticamente al navegar versículo a versículo</span>
-            </label>
-
-            {selectedBook && activeChapter && searchQuery.trim().length < 2 && (
-              <div className="flex flex-wrap items-center gap-2">
-                <select
-                  value={versesPerSlide}
-                  onChange={(e) => setVersesPerSlide(Number(e.target.value) as 1 | 2)}
-                  aria-label="Versículos por diapositiva"
-                  className="px-2.5 py-1.5 text-xs text-slate-100 bg-[#112240] border border-white/15 rounded-lg cursor-pointer focus:border-[#D4AF37] focus:outline-none"
-                >
-                  <option value={1}>1 vers. / diap.</option>
-                  <option value={2}>2 vers. / diap.</option>
-                </select>
-                <button
-                  type="button"
-                  onClick={handleAddSelectionToRundown}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-100 bg-[#112240] hover:bg-[#1A3158] border border-white/15 rounded-lg cursor-pointer whitespace-nowrap"
-                >
-                  <ListPlus className="w-3.5 h-3.5 text-[#F3D06B]" />
-                  <span>
-                    {selectedVerses.length > 0
-                      ? `Cola (${selectedVerses.length})`
-                      : 'Agregar cap. a cola'}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleConvertSelected(false)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-100 bg-[#112240] hover:bg-[#1A3158] border border-white/15 rounded-lg cursor-pointer whitespace-nowrap"
-                >
-                  <Plus className="w-3.5 h-3.5 text-[#F3D06B]" />
-                  <span>Guardar bloque</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleConvertSelected(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#071222] bg-[#D4AF37] hover:bg-[#F3D06B] rounded-lg cursor-pointer whitespace-nowrap"
-                >
-                  <Play className="w-3.5 h-3.5" />
-                  <span>Convertir y proyectar</span>
-                </button>
-              </div>
-            )}
-          </div>
-
           {statusMessage && (
             <div
-              className={`px-3.5 py-2 rounded-lg text-xs border ${
+              className={`px-4 py-2.5 rounded-[2px] font-[family-name:var(--font-mono)] text-[11px] border ${
                 statusMessage.type === 'success'
-                  ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-200'
+                  ? 'bg-[#191c24] border-[#d4af37]/50 text-[#d4af37]'
                   : 'bg-red-950/50 border-red-500/40 text-red-200'
               }`}
             >
@@ -967,18 +932,75 @@ function BibleViewContent({
           )}
         </div>
 
-        {/* Área de resultados o versículos del capítulo */}
-        <div className="flex-1 overflow-y-auto p-5">
+        {/* Tools strip: Auto-proyección + acciones de bloque */}
+        <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 px-6 lg:px-9 py-3 border-b border-[rgba(245,246,248,0.08)] bg-[#13151b]/20">
+          <label className="inline-flex items-center gap-2.5 font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-[0.08em] text-[#828795] cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={projectOnStep}
+              onChange={(e) => setProjectOnStep(e.target.checked)}
+              className="accent-[#d4af37] cursor-pointer"
+            />
+            <span>Proyectar automáticamente al navegar versículo a versículo</span>
+          </label>
+
+          {selectedBook && activeChapter && searchQuery.trim().length < 2 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={versesPerSlide}
+                onChange={(e) => setVersesPerSlide(Number(e.target.value) as 1 | 2)}
+                aria-label="Versículos por diapositiva"
+                className="px-3 py-2 font-[family-name:var(--font-mono)] text-[10.5px] text-[#f5f6f8] bg-[#13151b] border border-[rgba(245,246,248,0.08)] rounded-[2px] cursor-pointer focus:border-[#d4af37] focus:outline-none"
+              >
+                <option value={1}>1 vers. / diap.</option>
+                <option value={2}>2 vers. / diap.</option>
+              </select>
+              <button
+                type="button"
+                onClick={handleAddSelectionToRundown}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-[0.1em] text-[#f5f6f8] bg-[#13151b] hover:border-[#d4af37]/60 border border-[rgba(245,246,248,0.08)] rounded-[2px] cursor-pointer whitespace-nowrap"
+              >
+                <ListPlus className="w-3.5 h-3.5 text-[#d4af37]" />
+                <span>
+                  {selectedVerses.length > 0
+                    ? `Cola (${selectedVerses.length})`
+                    : 'Agregar cap. a cola'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleConvertSelected(false)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-[0.1em] text-[#f5f6f8] bg-[#13151b] hover:border-[#d4af37]/60 border border-[rgba(245,246,248,0.08)] rounded-[2px] cursor-pointer whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5 text-[#d4af37]" />
+                <span>Guardar bloque</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleConvertSelected(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 font-[family-name:var(--font-mono)] text-[10.5px] font-bold uppercase tracking-[0.1em] text-[#0c0d11] bg-[#d4af37] hover:bg-[#e5c458] border border-[#d4af37] rounded-[2px] cursor-pointer whitespace-nowrap"
+              >
+                <Play className="w-3.5 h-3.5" />
+                <span>Convertir y proyectar</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Reading stage: Hero verse card + verse stack */}
+        <div className="flex-1 overflow-y-auto px-6 lg:px-9 py-8">
           {searchQuery.trim().length >= 2 && !parsedReference ? (
-            <div className="max-w-3xl space-y-3">
-              <p className="text-xs text-[#8BA0C2] tabular-nums">
+            <div className="max-w-4xl space-y-3">
+              <p className="font-[family-name:var(--font-mono)] text-[11px] uppercase tracking-[0.14em] text-[#828795] tabular-nums pb-2 border-b border-[rgba(245,246,248,0.08)]">
                 {searchHits.length} {searchHits.length === 1 ? 'resultado' : 'resultados'} para «
                 {searchQuery.trim()}»
               </p>
               {searchHits.length === 0 ? (
-                <div className="py-10 text-center text-sm text-slate-300 space-y-2">
-                  <p>No se encontraron versículos con esa palabra clave o cita.</p>
-                  <p className="text-xs text-[#8BA0C2]">
+                <div className="py-12 text-center space-y-2">
+                  <p className="text-lg italic text-[#f5f6f8]">
+                    No se encontraron versículos con esa palabra clave o cita.
+                  </p>
+                  <p className="font-[family-name:var(--font-mono)] text-[11px] text-[#828795]">
                     Reemplaza public/rv1960.json con tu Biblia completa o importa un archivo .json externo.
                   </p>
                 </div>
@@ -991,24 +1013,24 @@ function BibleViewContent({
                   return (
                     <div
                       key={`${hit.bookAbbrev}-${hit.chapter}-${hit.verse}`}
-                      className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-start justify-between gap-4 transition-colors ${
+                      className={`p-5 rounded-[2px] border flex flex-col sm:flex-row sm:items-start justify-between gap-4 transition-colors ${
                         isLiveHit
-                          ? 'bg-[#1A3158] border-[#D4AF37] ring-1 ring-[#D4AF37]'
-                          : 'bg-[#112240] border-white/10 hover:border-[#D4AF37]/45'
+                          ? 'bg-[#191c24]/90 border-[#d4af37]'
+                          : 'bg-[#13151b] border-[rgba(245,246,248,0.08)] hover:border-[#d4af37]/50'
                       }`}
                     >
                       <div className="min-w-0">
-                        <p className="text-xs font-semibold text-[#F3D06B] tabular-nums flex items-center gap-2">
+                        <p className="font-[family-name:var(--font-display)] text-sm font-semibold tracking-[0.06em] text-[#d4af37] tabular-nums flex items-center gap-2">
                           <span>
                             {hit.bookName} {hit.chapter}:{hit.verse}
                           </span>
                           {isLiveHit && (
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-[#071222] bg-[#F3D06B] px-1.5 py-0.5 rounded">
+                            <span className="font-[family-name:var(--font-mono)] text-[9.5px] font-bold uppercase tracking-[0.14em] text-[#0c0d11] bg-[#d4af37] px-2 py-0.5 rounded-[2px]">
                               En vivo
                             </span>
                           )}
                         </p>
-                        <p className="mt-1.5 text-sm text-slate-100 leading-relaxed">{hit.text}</p>
+                        <p className="mt-2 text-[17px] text-[#f5f6f8] leading-relaxed">{hit.text}</p>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         <button
@@ -1016,9 +1038,9 @@ function BibleViewContent({
                           onClick={() =>
                             handleAddSingleVerseToRundown(hit.bookName, hit.chapter, hit.verse, hit.text)
                           }
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-200 bg-[#0A192F] hover:bg-[#1A3158] border border-white/15 rounded-lg cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3 py-2 font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-[0.1em] text-[#f5f6f8] bg-[#191c24] hover:border-[#d4af37]/50 border border-[rgba(245,246,248,0.08)] rounded-[2px] cursor-pointer"
                         >
-                          <ListPlus className="w-3.5 h-3.5 text-[#F3D06B]" />
+                          <ListPlus className="w-3.5 h-3.5 text-[#d4af37]" />
                           <span>Cola</span>
                         </button>
                         <button
@@ -1035,10 +1057,10 @@ function BibleViewContent({
                             );
                             onProjectVerseLive(slide, `${hit.bookName} ${hit.chapter}:${hit.verse}`);
                           }}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#071222] bg-[#D4AF37] hover:bg-[#F3D06B] rounded-lg cursor-pointer whitespace-nowrap"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 font-[family-name:var(--font-mono)] text-[10.5px] font-bold uppercase tracking-[0.1em] text-[#0c0d11] bg-[#d4af37] hover:bg-[#e5c458] rounded-[2px] cursor-pointer whitespace-nowrap"
                         >
                           <Play className="w-3 h-3" />
-                          <span>Proyectar en Vivo</span>
+                          <span>Proyectar</span>
                         </button>
                       </div>
                     </div>
@@ -1047,8 +1069,8 @@ function BibleViewContent({
               )}
             </div>
           ) : activeChapter && selectedBook ? (
-            <div className="max-w-3xl space-y-4">
-              {/* Tarjeta destacada del versículo activo para proyección rápida */}
+            <div className="max-w-4xl space-y-7">
+              {/* Hero active verse card (Variation 3) */}
               {activeVerse && (() => {
                 const activeCardSlideId = `verse:${selectedBook.name
                   .toLowerCase()
@@ -1056,38 +1078,32 @@ function BibleViewContent({
                 const isCardLive = Boolean(activeSlideId && activeSlideId === activeCardSlideId);
                 return (
                   <div
-                    className={`p-5 rounded-xl bg-[#071222] border space-y-3 transition-colors ${
+                    className={`relative p-7 lg:p-9 border shadow-[0_16px_40px_rgba(0,0,0,0.5)] rounded-[2px] bg-gradient-to-b from-[#191c24]/85 to-[#13151b]/95 ${
                       isCardLive
-                        ? 'border-[#D4AF37] ring-1 ring-[#D4AF37]'
-                        : 'border-[#D4AF37]/55'
+                        ? 'border-[#d4af37] tfv-hero-badge'
+                        : 'border-[#d4af37]/65 tfv-hero-badge-standby'
                     }`}
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 text-sm font-semibold text-[#F3D06B] tabular-nums">
-                        <BookOpen className="w-4 h-4" />
-                        <span>
-                          {selectedBook.name} {activeChapter.chapter}:{activeVerse.verse}
-                        </span>
-                        {isCardLive && (
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-[#071222] bg-[#F3D06B] px-1.5 py-0.5 rounded">
-                            En vivo
-                          </span>
-                        )}
-                      </div>
-                      <span className="text-[11px] text-[#8BA0C2]">
+                    <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+                      <span className="font-[family-name:var(--font-display)] text-xl lg:text-[22px] font-extrabold tracking-[0.08em] text-[#d4af37] tabular-nums">
+                        {selectedBook.name} {activeChapter.chapter}:{activeVerse.verse}
+                      </span>
+                      <span className="font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-[0.16em] px-2.5 py-1 border border-[#d4af37] text-[#d4af37]">
                         {bible.abbreviation || bible.version}
                       </span>
                     </div>
-                    <p className="font-[family-name:var(--font-display)] text-lg sm:text-xl text-white leading-relaxed">
-                      {activeVerse.text}
+
+                    <p className="font-[family-name:var(--font-body)] text-2xl lg:text-[31px] italic text-[#f5f6f8] leading-[1.45] mb-6">
+                      “{activeVerse.text}”
                     </p>
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">
-                      <div className="flex flex-wrap items-center gap-1.5">
+
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-5 border-t border-[rgba(245,246,248,0.08)]">
+                      <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="button"
                           disabled={!prevTarget}
                           onClick={() => handleStepVerse(-1, true)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-100 bg-[#112240] hover:bg-[#1A3158] border border-white/15 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg cursor-pointer whitespace-nowrap"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-[0.12em] text-[#f5f6f8] bg-[#191c24] hover:border-[#d4af37]/60 border border-[rgba(245,246,248,0.08)] disabled:opacity-40 disabled:cursor-not-allowed rounded-[2px] cursor-pointer whitespace-nowrap"
                         >
                           <ChevronLeft className="w-3.5 h-3.5" />
                           <span>Versículo Anterior</span>
@@ -1096,7 +1112,7 @@ function BibleViewContent({
                           type="button"
                           disabled={!nextTarget}
                           onClick={() => handleStepVerse(1, true)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-100 bg-[#112240] hover:bg-[#1A3158] border border-white/15 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg cursor-pointer whitespace-nowrap"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-[0.12em] text-[#f5f6f8] bg-[#191c24] hover:border-[#d4af37]/60 border border-[rgba(245,246,248,0.08)] disabled:opacity-40 disabled:cursor-not-allowed rounded-[2px] cursor-pointer whitespace-nowrap"
                         >
                           <span>Versículo Siguiente</span>
                           <ChevronRight className="w-3.5 h-3.5" />
@@ -1113,9 +1129,9 @@ function BibleViewContent({
                               activeVerse.text
                             )
                           }
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-100 bg-[#112240] hover:bg-[#1A3158] border border-white/15 rounded-lg cursor-pointer whitespace-nowrap"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-[0.1em] text-[#f5f6f8] bg-[#13151b] hover:border-[#d4af37]/60 border border-[rgba(245,246,248,0.08)] rounded-[2px] cursor-pointer whitespace-nowrap"
                         >
-                          <ListPlus className="w-3.5 h-3.5 text-[#F3D06B]" />
+                          <ListPlus className="w-3.5 h-3.5 text-[#d4af37]" />
                           <span>Agregar a Cola</span>
                         </button>
                         <button
@@ -1132,7 +1148,7 @@ function BibleViewContent({
                               `${selectedBook.name} ${activeChapter.chapter}:${activeVerse.verse}`
                             );
                           }}
-                          className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold text-[#071222] bg-[#D4AF37] hover:bg-[#F3D06B] rounded-lg cursor-pointer whitespace-nowrap shadow-sm"
+                          className="inline-flex items-center gap-1.5 px-4 py-2 font-[family-name:var(--font-mono)] text-[10.5px] font-bold uppercase tracking-[0.1em] text-[#0c0d11] bg-[#d4af37] hover:bg-[#e5c458] border border-[#d4af37] rounded-[2px] cursor-pointer whitespace-nowrap"
                         >
                           <Play className="w-3.5 h-3.5" />
                           <span>Proyectar en Vivo</span>
@@ -1144,16 +1160,16 @@ function BibleViewContent({
               })()}
 
               {/* Lista completa del capítulo */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between pb-1">
-                  <span className="text-xs font-semibold text-slate-200 tabular-nums">
+              <div>
+                <div className="flex items-center justify-between pb-3 border-b border-[rgba(245,246,248,0.08)]">
+                  <span className="font-[family-name:var(--font-mono)] text-[11px] uppercase tracking-[0.14em] text-[#828795] tabular-nums">
                     {selectedBook.name} {activeChapter.chapter} · {activeChapter.verses.length}{' '}
                     {activeChapter.verses.length === 1 ? 'versículo' : 'versículos'}
                   </span>
                   <button
                     type="button"
                     onClick={selectAllChapter}
-                    className="text-xs font-medium text-[#F3D06B] hover:underline cursor-pointer"
+                    className="font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-[0.1em] text-[#d4af37] hover:underline cursor-pointer"
                   >
                     {selectedVerses.length === activeChapter.verses.length
                       ? 'Deseleccionar todos'
@@ -1171,46 +1187,47 @@ function BibleViewContent({
                   return (
                     <div
                       key={v.verse}
-                      className={`group w-full text-left p-3.5 rounded-xl border transition-colors flex items-start gap-3 ${
+                      className={`group w-full mt-3 px-5 py-4 rounded-[2px] border transition-colors flex items-baseline gap-4 ${
                         isLiveVerse
-                          ? 'bg-[#1A3158] border-[#D4AF37] ring-1 ring-[#D4AF37]'
+                          ? 'bg-[#191c24]/90 border-[#d4af37]'
                           : isActiveVerse
-                            ? 'bg-[#1A3158]/80 border-[#D4AF37]/60'
+                            ? 'bg-[#191c24]/70 border-[#d4af37]/60'
                             : checked
-                              ? 'bg-[#1A3158]/60 border-[#D4AF37]/45'
-                              : 'bg-[#112240]/70 border-white/10 hover:border-[#D4AF37]/45'
+                              ? 'bg-[#191c24]/50 border-[#d4af37]/45'
+                              : 'bg-[#13151b] border-[rgba(245,246,248,0.08)] hover:border-[#d4af37]/45'
                       }`}
                     >
                       <button
                         type="button"
                         onClick={() => toggleVerse(v.verse)}
                         aria-label={`Seleccionar versículo ${v.verse}`}
-                        className={`mt-0.5 w-5 h-5 rounded flex items-center justify-center shrink-0 border cursor-pointer ${
+                        className={`self-start mt-1 w-4 h-4 rounded-[2px] flex items-center justify-center shrink-0 border cursor-pointer ${
                           checked
-                            ? 'bg-[#D4AF37] border-[#D4AF37] text-[#071222]'
-                            : 'border-white/25 bg-[#0A192F]'
+                            ? 'bg-[#d4af37] border-[#d4af37] text-[#0c0d11]'
+                            : 'border-[rgba(245,246,248,0.22)] bg-[#0c0d11]'
                         }`}
                       >
-                        {checked && <Check className="w-3.5 h-3.5" />}
+                        {checked && <Check className="w-3 h-3" />}
                       </button>
+
+                      <span className="font-[family-name:var(--font-mono)] text-sm font-bold text-[#d4af37] w-11 shrink-0 tabular-nums">
+                        v.{v.verse}
+                      </span>
 
                       <button
                         type="button"
                         onClick={() => handleVerseSelect(v.verse, true)}
-                        className="flex-1 min-w-0 text-left text-sm leading-relaxed text-slate-100 cursor-pointer"
+                        className="flex-1 min-w-0 text-left font-[family-name:var(--font-body)] text-[18px] leading-[1.6] text-[#f5f6f8] cursor-pointer"
                       >
-                        <span className="font-[family-name:var(--font-mono)] text-xs font-semibold text-[#F3D06B] mr-2 tabular-nums">
-                          {v.verse}
-                        </span>
                         {v.text}
                         {isLiveVerse && (
-                          <span className="ml-2 text-[11px] font-semibold text-[#F3D06B] whitespace-nowrap">
+                          <span className="ml-2.5 font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.12em] text-[#d4af37] whitespace-nowrap">
                             · En vivo
                           </span>
                         )}
                       </button>
 
-                      <div className="flex items-center gap-1 shrink-0 opacity-80 group-hover:opacity-100 transition-opacity">
+                      <div className="flex items-center gap-1.5 shrink-0 self-start mt-0.5">
                         <button
                           type="button"
                           onClick={() =>
@@ -1223,9 +1240,9 @@ function BibleViewContent({
                           }
                           title="Agregar versículo a la cola"
                           aria-label={`Agregar ${selectedBook.name} ${activeChapter.chapter}:${v.verse} a la cola`}
-                          className="p-1.5 text-slate-300 hover:text-[#F3D06B] bg-[#0A192F] rounded-md cursor-pointer"
+                          className="p-2 text-[#828795] hover:text-[#d4af37] bg-[#13151b] hover:border-[#d4af37]/50 border border-[rgba(245,246,248,0.08)] rounded-[2px] cursor-pointer"
                         >
-                          <ListPlus className="w-3.5 h-3.5" />
+                          <Plus className="w-3.5 h-3.5" />
                         </button>
                         <button
                           type="button"
@@ -1244,7 +1261,7 @@ function BibleViewContent({
                           }}
                           title="Proyectar este versículo"
                           aria-label={`Proyectar ${selectedBook.name} ${activeChapter.chapter}:${v.verse}`}
-                          className="p-1.5 text-[#071222] bg-[#D4AF37] hover:bg-[#F3D06B] rounded-md cursor-pointer"
+                          className="p-2 text-[#0c0d11] bg-[#d4af37] hover:bg-[#e5c458] border border-[#d4af37] rounded-[2px] cursor-pointer"
                         >
                           <Play className="w-3.5 h-3.5" />
                         </button>

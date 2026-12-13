@@ -1,6 +1,7 @@
 import { Maximize2, Minimize2, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DEFAULT_SETTINGS, PRESET_BACKGROUNDS } from '../data/presets';
+import { getMediaDataUrl, getMediaObjectUrl } from '../services/mediaStore';
 import {
   hydrateLiveState,
   isLiveProjectionState,
@@ -20,9 +21,36 @@ interface ProjectionWindowProps {
   directPayload?: LiveProjectionState | null;
 }
 
-function buildEffectiveBackground(state: LiveProjectionState): SlideBackground {
-  if (state.background && state.background.value) return state.background;
-  if (state.backgroundUrl) {
+function resolveBgWithCache(
+  bg: SlideBackground,
+  mediaCache: Record<string, string>
+): SlideBackground {
+  if (bg.mediaId) {
+    const cached = mediaCache[bg.mediaId];
+    if (cached) {
+      return { ...bg, value: cached };
+    }
+    if (bg.value && !bg.value.startsWith('blob:')) {
+      return bg;
+    }
+    if (bg.thumbnail) {
+      return { ...bg, value: bg.thumbnail };
+    }
+  }
+  return bg;
+}
+
+function buildEffectiveBackground(
+  state: LiveProjectionState,
+  mediaCache: Record<string, string>
+): SlideBackground {
+  if (
+    state.background &&
+    (state.background.value || state.background.mediaId || state.background.thumbnail)
+  ) {
+    return resolveBgWithCache(state.background, mediaCache);
+  }
+  if (state.backgroundUrl && !state.backgroundUrl.startsWith('blob:')) {
     const isUrl =
       state.backgroundUrl.startsWith('http') ||
       state.backgroundUrl.startsWith('data:') ||
@@ -34,6 +62,7 @@ function buildEffectiveBackground(state: LiveProjectionState): SlideBackground {
       type: isGradient ? 'gradient' : isUrl ? 'image' : 'color',
       value: state.backgroundUrl,
       mediaId: state.background?.mediaId,
+      thumbnail: state.background?.thumbnail,
       scrimOpacity: state.background?.scrimOpacity ?? 0.42,
     };
   }
@@ -69,6 +98,10 @@ export function ProjectionWindow({
   const [liveState, setLiveState] = useState<LiveProjectionState | null>(
     () => directPayload ?? loadLiveStateFromStorage()
   );
+  const [mediaCache, setMediaCache] = useState<Record<string, string>>({});
+  const mediaCacheRef = useRef<Record<string, string>>({});
+  const createdBlobUrlsRef = useRef<string[]>([]);
+  const channelRef = useRef<BroadcastChannel | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showControls, setShowControls] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -76,6 +109,60 @@ export function ProjectionWindow({
   const containerRef = useRef<HTMLDivElement>(null);
   const lastJsonRef = useRef<string>(liveState ? JSON.stringify(liveState) : '');
   const lastTimestampRef = useRef<number>(liveState?.timestamp ?? 0);
+
+  const cacheMediaUrl = useCallback((mediaId: string, url: string) => {
+    if (!mediaId || !url) return;
+    if (mediaCacheRef.current[mediaId] === url) return;
+    mediaCacheRef.current = { ...mediaCacheRef.current, [mediaId]: url };
+    setMediaCache((prev) => (prev[mediaId] === url ? prev : { ...prev, [mediaId]: url }));
+  }, []);
+
+  const ensureMediaForBackground = useCallback(
+    (bg: SlideBackground | undefined | null) => {
+      if (!bg || !bg.mediaId) return;
+      if (bg.type !== 'image' && bg.type !== 'video') return;
+      const mediaId = bg.mediaId;
+
+      // Si ya trae un data URL completo (no blob) y no es miniatura vacía, cachearlo
+      if (bg.type === 'image' && bg.value && bg.value.startsWith('data:') && bg.value.length > 2000) {
+        cacheMediaUrl(mediaId, bg.value);
+        return;
+      }
+      if (mediaCacheRef.current[mediaId]) return;
+
+      // 1. Intentar leer directamente desde IndexedDB del mismo origen
+      const localLoader =
+        bg.type === 'video' ? getMediaObjectUrl(mediaId) : getMediaDataUrl(mediaId);
+      void localLoader.then((url) => {
+        if (url) {
+          cacheMediaUrl(mediaId, url);
+        }
+      });
+
+      // 2. Pedir el recurso a la consola vía BroadcastChannel y window.opener.postMessage
+      if (!inlineMode) {
+        const req = {
+          type: 'REQUEST_MEDIA',
+          mediaId,
+          mediaType: bg.type,
+          timestamp: Date.now(),
+        };
+        try {
+          channelRef.current?.postMessage(req);
+        } catch {
+          // Ignorar
+        }
+        try {
+          if (window.opener && !window.opener.closed) {
+            window.opener.postMessage(req, window.location.origin);
+          }
+        } catch {
+          // Ignorar
+        }
+      }
+    },
+    [cacheMediaUrl, inlineMode]
+  );
 
   const applyIncomingState = useCallback(
     (incoming: LiveProjectionState | null, source: 'channel' | 'storage' | 'direct' = 'channel') => {
@@ -93,11 +180,27 @@ export function ProjectionWindow({
           lastTimestampRef.current = incomingTs;
         }
         setLiveState(hydrated);
+        ensureMediaForBackground(hydrated.background);
+        ensureMediaForBackground(hydrated.logoBackground);
         console.log('[Proyector]', hydrated);
       }
     },
-    []
+    [ensureMediaForBackground]
   );
+
+  // Limpiar cualquier ObjectURL creado localmente dentro del popup al cerrar
+  useEffect(() => {
+    return () => {
+      createdBlobUrlsRef.current.forEach((url) => {
+        try {
+          URL.revokeObjectURL(url);
+        } catch {
+          // Ignorar
+        }
+      });
+      createdBlobUrlsRef.current = [];
+    };
+  }, []);
 
   // Sincronización garantizada hacia la ventana externa
   useEffect(() => {
@@ -118,6 +221,31 @@ export function ProjectionWindow({
       typeof window.BroadcastChannel !== 'undefined'
         ? new window.BroadcastChannel(SYNC_CHANNEL_NAME)
         : null;
+    channelRef.current = channel;
+
+    const handleMediaPayload = (msg: {
+      mediaId?: string;
+      mediaType?: string;
+      dataUrl?: string;
+      buffer?: ArrayBuffer;
+      mimeType?: string;
+    }) => {
+      if (!msg.mediaId) return;
+      if (msg.dataUrl) {
+        cacheMediaUrl(msg.mediaId, msg.dataUrl);
+      } else if (msg.buffer instanceof ArrayBuffer) {
+        try {
+          const blob = new Blob([msg.buffer], {
+            type: msg.mimeType || (msg.mediaType === 'video' ? 'video/mp4' : 'image/jpeg'),
+          });
+          const localUrl = URL.createObjectURL(blob);
+          createdBlobUrlsRef.current.push(localUrl);
+          cacheMediaUrl(msg.mediaId, localUrl);
+        } catch {
+          // Ignorar error creando blob local
+        }
+      }
+    };
 
     const readFromLocalStorage = () => {
       try {
@@ -160,9 +288,19 @@ export function ProjectionWindow({
         applyIncomingState(data);
         return;
       }
-      const wrapped = data as { type?: string; payload?: unknown };
+      const wrapped = data as {
+        type?: string;
+        payload?: unknown;
+        mediaId?: string;
+        mediaType?: string;
+        dataUrl?: string;
+        buffer?: ArrayBuffer;
+        mimeType?: string;
+      };
       if (wrapped.type === 'STATE_UPDATE' && isLiveProjectionState(wrapped.payload)) {
         applyIncomingState(wrapped.payload);
+      } else if (wrapped.type === 'MEDIA_DATA') {
+        handleMediaPayload(wrapped);
       } else if (wrapped.type === 'PING' && channel) {
         try {
           channel.postMessage({ type: 'PONG', timestamp: Date.now() });
@@ -180,9 +318,19 @@ export function ProjectionWindow({
         applyIncomingState(data);
         return;
       }
-      const wrapped = data as { type?: string; payload?: unknown };
+      const wrapped = data as {
+        type?: string;
+        payload?: unknown;
+        mediaId?: string;
+        mediaType?: string;
+        dataUrl?: string;
+        buffer?: ArrayBuffer;
+        mimeType?: string;
+      };
       if (wrapped.type === 'STATE_UPDATE' && isLiveProjectionState(wrapped.payload)) {
         applyIncomingState(wrapped.payload);
+      } else if (wrapped.type === 'MEDIA_DATA') {
+        handleMediaPayload(wrapped);
       }
     };
 
@@ -242,13 +390,21 @@ export function ProjectionWindow({
       window.removeEventListener('storage', handleStorage);
       window.removeEventListener('focus', handleFocus);
       document.removeEventListener('visibilitychange', handleVisibility);
+      channelRef.current = null;
       try {
         channel?.close();
       } catch {
         // Ignorar
       }
     };
-  }, [inlineMode, applyIncomingState]);
+  }, [inlineMode, applyIncomingState, cacheMediaUrl]);
+
+  // Asegurar carga del medio si el estado inicial ya traía un mediaId guardado
+  useEffect(() => {
+    if (!liveState) return;
+    ensureMediaForBackground(liveState.background);
+    ensureMediaForBackground(liveState.logoBackground);
+  }, [liveState?.background?.mediaId, liveState?.logoBackground?.mediaId, ensureMediaForBackground]);
 
   // Actualizar liveState directo si cambia en modo inline
   useEffect(() => {
@@ -331,8 +487,11 @@ export function ProjectionWindow({
   const activeState = liveState;
   const effectiveSlide = activeState ? buildEffectiveSlide(activeState) : null;
   const effectiveBackground = activeState
-    ? buildEffectiveBackground(activeState)
+    ? buildEffectiveBackground(activeState, mediaCache)
     : PRESET_BACKGROUNDS[6];
+  const effectiveLogoBackground = activeState?.logoBackground
+    ? resolveBgWithCache(activeState.logoBackground, mediaCache)
+    : PRESET_BACKGROUNDS[2];
   const effectiveTicker = activeState
     ? activeState.ticker ?? {
         enabled: Boolean(activeState.tickerText?.trim()),
@@ -355,7 +514,7 @@ export function ProjectionWindow({
           slide={effectiveSlide}
           background={effectiveBackground}
           mode={activeState.displayMode}
-          logoBackground={activeState.logoBackground ?? PRESET_BACKGROUNDS[2]}
+          logoBackground={effectiveLogoBackground}
           settings={activeState.settings ?? DEFAULT_SETTINGS}
           ticker={effectiveTicker}
           countdown={activeState.timer}

@@ -242,8 +242,13 @@ export interface LiveProjectionState {
 export type SyncProjectionPayload = LiveProjectionState;
 
 export interface SyncMessage {
-  type: 'STATE_UPDATE' | 'REQUEST_STATE' | 'PING' | 'PONG';
+  type: 'STATE_UPDATE' | 'REQUEST_STATE' | 'REQUEST_MEDIA' | 'MEDIA_DATA' | 'PING' | 'PONG';
   payload?: LiveProjectionState;
+  mediaId?: string;
+  mediaType?: 'image' | 'video';
+  dataUrl?: string;
+  buffer?: ArrayBuffer;
+  mimeType?: string;
   senderId: string;
   timestamp: number;
 }

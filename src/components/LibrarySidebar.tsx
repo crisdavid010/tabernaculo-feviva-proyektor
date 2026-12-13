@@ -81,18 +81,18 @@ export function LibrarySidebar({
   }, [presentations, query, filter]);
 
   return (
-    <aside className="w-full lg:w-[288px] shrink-0 flex flex-col bg-[#112240]/70 border-r border-white/10 overflow-hidden">
+    <aside className="w-full lg:w-[288px] shrink-0 flex flex-col bg-[#13151b]/70 border-r border-[rgba(245,246,248,0.08)] overflow-hidden">
       {/* Selector Librería / Cola de Servicio (en vista En Vivo) */}
       {showRundownToggle && (
-        <div className="p-3 border-b border-white/10 bg-[#071222]/55 shrink-0">
-          <div className="grid grid-cols-2 gap-1 p-1 bg-[#071222] rounded-lg">
+        <div className="p-3 border-b border-[rgba(245,246,248,0.08)] bg-[#090a0d]/55 shrink-0">
+          <div className="grid grid-cols-2 gap-1 p-1 bg-[#090a0d] rounded-[2px]">
             <button
               type="button"
               onClick={() => onSidebarModeChange?.('library')}
-              className={`py-1.5 px-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+              className={`py-1.5 px-2 text-xs font-medium rounded-[2px] transition-colors whitespace-nowrap cursor-pointer ${
                 currentMode === 'library'
-                  ? 'bg-[#1A3158] text-[#F3D06B]'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#191c24] text-[#d4af37]'
+                  : 'text-[#828795] hover:text-[#e6e8ed]'
               }`}
             >
               Librería
@@ -100,10 +100,10 @@ export function LibrarySidebar({
             <button
               type="button"
               onClick={() => onSidebarModeChange?.('rundown')}
-              className={`py-1.5 px-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer tabular-nums ${
+              className={`py-1.5 px-2 text-xs font-medium rounded-[2px] transition-colors whitespace-nowrap cursor-pointer tabular-nums ${
                 currentMode === 'rundown'
-                  ? 'bg-[#1A3158] text-[#F3D06B]'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#191c24] text-[#d4af37]'
+                  : 'text-[#828795] hover:text-[#e6e8ed]'
               }`}
             >
               Cola ({rundown.length})
@@ -133,13 +133,13 @@ export function LibrarySidebar({
       ) : (
         <>
           {/* Encabezado de librería */}
-          <div className="p-4 border-b border-white/10 space-y-3 shrink-0">
+          <div className="p-4 border-b border-[rgba(245,246,248,0.08)] space-y-3 shrink-0">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-white tracking-wide">Librería</h2>
+              <h2 className="font-[family-name:var(--font-display)] text-base font-semibold text-[#f5f6f8] tracking-[0.06em]">Librería</h2>
               <button
                 type="button"
                 onClick={onCreateNew}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-[#071222] bg-[#D4AF37] hover:bg-[#F3D06B] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.12em] font-bold text-[#0c0d11] bg-[#d4af37] hover:bg-[#e5c458] rounded-[2px] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Nueva</span>
@@ -148,18 +148,18 @@ export function LibrarySidebar({
 
             {/* Buscador */}
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-[#828795] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Buscar canción, pasaje o letra..."
-                className="w-full pl-8 pr-3 py-2 text-xs text-white placeholder:text-slate-400 bg-[#0A192F] border border-white/10 rounded-lg focus:outline-none focus:border-[#D4AF37]/70 transition-colors"
+                className="w-full pl-8 pr-3 py-2 font-[family-name:var(--font-mono)] text-[11px] text-white placeholder:text-[#828795] bg-[#0c0d11] border border-[rgba(245,246,248,0.08)] rounded-[2px] focus:outline-none focus:border-[#d4af37]/70 transition-colors"
               />
             </div>
 
             {/* Filtro segmentado funcional */}
-            <div className="grid grid-cols-4 gap-1 p-1 bg-[#071222] rounded-lg">
+            <div className="grid grid-cols-4 gap-1 p-1 bg-[#090a0d] rounded-[2px]">
               {FILTER_OPTIONS.map((opt) => {
                 const active = filter === opt.id;
                 return (
@@ -167,10 +167,10 @@ export function LibrarySidebar({
                     key={opt.id}
                     type="button"
                     onClick={() => setFilter(opt.id)}
-                    className={`py-1.5 px-1 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`py-1.5 px-1 text-[11px] font-medium rounded-[2px] transition-colors whitespace-nowrap cursor-pointer ${
                       active
-                        ? 'bg-[#112240] text-[#F3D06B]'
-                        : 'text-slate-400 hover:text-slate-200'
+                        ? 'bg-[#13151b] text-[#d4af37]'
+                        : 'text-[#828795] hover:text-[#e6e8ed]'
                     }`}
                   >
                     {opt.label}
@@ -181,17 +181,17 @@ export function LibrarySidebar({
           </div>
 
           {/* Lista de elementos */}
-          <div className="flex-1 overflow-y-auto divide-y divide-white/[0.06]">
+          <div className="flex-1 overflow-y-auto divide-y divide-[rgba(245,246,248,0.08)]">
             {filtered.length === 0 ? (
               <div className="p-6 text-center space-y-2">
-                <p className="text-xs text-slate-300">No se encontraron elementos.</p>
+                <p className="text-xs text-[#c8ccd6]">No se encontraron elementos.</p>
                 <button
                   type="button"
                   onClick={() => {
                     setQuery('');
                     setFilter('all');
                   }}
-                  className="text-xs font-medium text-[#F3D06B] hover:underline cursor-pointer"
+                  className="text-xs font-medium text-[#d4af37] hover:underline cursor-pointer"
                 >
                   Limpiar filtros
                 </button>
@@ -206,7 +206,7 @@ export function LibrarySidebar({
                   <div
                     key={item.id}
                     className={`group relative px-4 py-3 transition-colors ${
-                      isSelected ? 'bg-[#1A3158]/90' : 'hover:bg-[#112240]/90'
+                      isSelected ? 'bg-[#191c24]/90' : 'hover:bg-[#13151b]/90'
                     }`}
                   >
                     <button
@@ -220,13 +220,13 @@ export function LibrarySidebar({
                       <div className="flex items-start justify-between gap-2">
                         <p
                           className={`text-sm font-medium leading-snug line-clamp-2 ${
-                            isSelected ? 'text-[#F8FAFC]' : 'text-slate-200'
+                            isSelected ? 'text-[#f5f6f8]' : 'text-[#e6e8ed]'
                           }`}
                         >
                           {item.title}
                         </p>
                       </div>
-                      <div className="mt-1 flex items-center gap-1.5 text-[11px] text-[#8BA0C2] tabular-nums">
+                      <div className="mt-1 flex items-center gap-1.5 text-[11px] text-[#828795] tabular-nums">
                         <span>{CATEGORY_LABELS[item.category] ?? item.category}</span>
                         <span aria-hidden="true">·</span>
                         <span>
@@ -235,7 +235,7 @@ export function LibrarySidebar({
                         {isLiveItem && (
                           <>
                             <span aria-hidden="true">·</span>
-                            <span className="font-semibold text-[#F3D06B]">En vivo</span>
+                            <span className="font-semibold text-[#d4af37]">En vivo</span>
                           </>
                         )}
                       </div>
@@ -243,7 +243,7 @@ export function LibrarySidebar({
 
                     {/* Acciones rápidas */}
                     {!isConfirming ? (
-                      <div className="absolute right-2.5 top-2.5 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity bg-[#0A192F]/95 rounded-md p-0.5">
+                      <div className="absolute right-2.5 top-2.5 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity bg-[#0c0d11]/95 rounded-[2px] p-0.5">
                         {onAddPresentationToRundown && (
                           <button
                             type="button"
@@ -253,7 +253,7 @@ export function LibrarySidebar({
                             }}
                             title="Agregar a la cola de servicio"
                             aria-label="Agregar a la cola de servicio"
-                            className="p-1.5 text-slate-300 hover:text-[#F3D06B] rounded cursor-pointer"
+                            className="p-1.5 text-[#c8ccd6] hover:text-[#d4af37] rounded cursor-pointer"
                           >
                             <ListPlus className="w-3.5 h-3.5" />
                           </button>
@@ -266,7 +266,7 @@ export function LibrarySidebar({
                           }}
                           title="Duplicar"
                           aria-label="Duplicar"
-                          className="p-1.5 text-slate-300 hover:text-[#F3D06B] rounded cursor-pointer"
+                          className="p-1.5 text-[#c8ccd6] hover:text-[#d4af37] rounded cursor-pointer"
                         >
                           <Copy className="w-3.5 h-3.5" />
                         </button>
@@ -279,20 +279,20 @@ export function LibrarySidebar({
                             }}
                             title="Eliminar"
                             aria-label="Eliminar"
-                            className="p-1.5 text-slate-300 hover:text-red-400 rounded cursor-pointer"
+                            className="p-1.5 text-[#c8ccd6] hover:text-red-400 rounded cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         )}
                       </div>
                     ) : (
-                      <div className="mt-2 flex items-center justify-between gap-2 pt-2 border-t border-white/10">
+                      <div className="mt-2 flex items-center justify-between gap-2 pt-2 border-t border-[rgba(245,246,248,0.08)]">
                         <span className="text-[11px] text-red-300">¿Eliminar?</span>
                         <div className="flex items-center gap-1.5">
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteId(null)}
-                            className="px-2 py-1 text-[11px] text-slate-300 hover:text-white cursor-pointer"
+                            className="px-2 py-1 text-[11px] text-[#c8ccd6] hover:text-white cursor-pointer"
                           >
                             No
                           </button>
@@ -316,7 +316,7 @@ export function LibrarySidebar({
           </div>
 
           {/* Pie informativo simple */}
-          <div className="px-4 py-2.5 border-t border-white/10 bg-[#071222]/50 text-[11px] text-[#8BA0C2] tabular-nums flex items-center justify-between shrink-0">
+          <div className="px-4 py-2.5 border-t border-[rgba(245,246,248,0.08)] bg-[#090a0d]/50 text-[11px] text-[#828795] tabular-nums flex items-center justify-between shrink-0">
             <span>{presentations.length} elementos guardados</span>
             <span>Auto-guardado</span>
           </div>

@@ -63,11 +63,11 @@ export function SlideEditorView({
   if (!presentation) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
-        <p className="text-sm text-slate-300">Selecciona o crea una presentación para editarla.</p>
+        <p className="text-sm text-[#c8ccd6]">Selecciona o crea una presentación para editarla.</p>
         <button
           type="button"
           onClick={onCreateNew}
-          className="mt-4 inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-[#071222] bg-[#D4AF37] hover:bg-[#F3D06B] rounded-lg cursor-pointer"
+          className="mt-4 inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-[#090a0d] bg-[#d4af37] hover:bg-[#e5c458] rounded-[2px] cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           <span>Crear Presentación</span>
@@ -140,31 +140,31 @@ export function SlideEditorView({
   };
 
   return (
-    <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden bg-[#0A192F]">
+    <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden bg-[#0c0d11]">
       {/* Columna izquierda: Metadatos de presentación y lista ordenada de diapositivas */}
-      <div className="w-full lg:w-[320px] shrink-0 flex flex-col border-r border-white/10 bg-[#112240]/60 overflow-hidden">
-        <div className="p-4 border-b border-white/10 space-y-3">
+      <div className="w-full lg:w-[320px] shrink-0 flex flex-col border-r border-[rgba(245,246,248,0.08)] bg-[#13151b]/60 overflow-hidden">
+        <div className="p-4 border-b border-[rgba(245,246,248,0.08)] space-y-3">
           <label className="block">
-            <span className="block text-[11px] font-medium text-[#8BA0C2] mb-1">
+            <span className="block text-[11px] font-medium text-[#828795] mb-1">
               Título de la canción o bloque
             </span>
             <input
               type="text"
               value={presentation.title}
               onChange={(e) => updatePresentation({ title: e.target.value })}
-              className="w-full px-3 py-2 text-sm font-medium text-white bg-[#0A192F] border border-white/15 rounded-lg focus:border-[#D4AF37] focus:outline-none"
+              className="w-full px-3 py-2 text-sm font-medium text-white bg-[#0c0d11] border border-[rgba(245,246,248,0.12)] rounded-[2px] focus:border-[#d4af37] focus:outline-none"
             />
           </label>
 
           <div className="grid grid-cols-2 gap-2">
             <label className="block">
-              <span className="block text-[11px] font-medium text-[#8BA0C2] mb-1">Categoría</span>
+              <span className="block text-[11px] font-medium text-[#828795] mb-1">Categoría</span>
               <select
                 value={presentation.category}
                 onChange={(e) =>
                   updatePresentation({ category: e.target.value as PresentationCategory })
                 }
-                className="w-full px-2.5 py-1.5 text-xs text-white bg-[#0A192F] border border-white/15 rounded-lg focus:border-[#D4AF37] focus:outline-none cursor-pointer"
+                className="w-full px-2.5 py-1.5 text-xs text-white bg-[#0c0d11] border border-[rgba(245,246,248,0.12)] rounded-[2px] focus:border-[#d4af37] focus:outline-none cursor-pointer"
               >
                 <option value="cancion">Canción</option>
                 <option value="biblia">Biblia</option>
@@ -174,7 +174,7 @@ export function SlideEditorView({
             </label>
 
             <label className="block">
-              <span className="block text-[11px] font-medium text-[#8BA0C2] mb-1">
+              <span className="block text-[11px] font-medium text-[#828795] mb-1">
                 Autor / Fuente
               </span>
               <input
@@ -182,7 +182,7 @@ export function SlideEditorView({
                 value={presentation.author ?? ''}
                 onChange={(e) => updatePresentation({ author: e.target.value })}
                 placeholder="Opcional"
-                className="w-full px-2.5 py-1.5 text-xs text-white placeholder:text-slate-500 bg-[#0A192F] border border-white/15 rounded-lg focus:border-[#D4AF37] focus:outline-none"
+                className="w-full px-2.5 py-1.5 text-xs text-white placeholder:text-[#636875] bg-[#0c0d11] border border-[rgba(245,246,248,0.12)] rounded-[2px] focus:border-[#d4af37] focus:outline-none"
               />
             </label>
           </div>
@@ -190,19 +190,19 @@ export function SlideEditorView({
           <button
             type="button"
             onClick={() => onOpenBackgroundPicker('presentation')}
-            className="w-full inline-flex items-center justify-center gap-2 py-2 px-3 text-xs font-medium text-slate-200 bg-[#0A192F] hover:bg-[#1A3158] border border-white/15 rounded-lg transition-colors cursor-pointer"
+            className="w-full inline-flex items-center justify-center gap-2 py-2 px-3 text-xs font-medium text-[#e6e8ed] bg-[#0c0d11] hover:bg-[#191c24] border border-[rgba(245,246,248,0.12)] rounded-[2px] transition-colors cursor-pointer"
           >
-            <ImageIcon className="w-3.5 h-3.5 text-[#F3D06B]" />
+            <ImageIcon className="w-3.5 h-3.5 text-[#d4af37]" />
             <span>Fondo general: {presentation.defaultBackground.name}</span>
           </button>
         </div>
 
         {/* Botones para agregar diapositivas */}
-        <div className="px-4 py-3 border-b border-white/10 flex items-center gap-2">
+        <div className="px-4 py-3 border-b border-[rgba(245,246,248,0.08)] flex items-center gap-2">
           <button
             type="button"
             onClick={addSlide}
-            className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-semibold text-[#071222] bg-[#D4AF37] hover:bg-[#F3D06B] rounded-lg cursor-pointer"
+            className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-semibold text-[#090a0d] bg-[#d4af37] hover:bg-[#e5c458] rounded-[2px] cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Diapositiva</span>
@@ -210,7 +210,7 @@ export function SlideEditorView({
           <button
             type="button"
             onClick={() => setShowBulkPaste((prev) => !prev)}
-            className="inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-medium text-[#F3D06B] bg-[#0A192F] hover:bg-[#1A3158] border border-[#D4AF37]/40 rounded-lg cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-medium text-[#d4af37] bg-[#0c0d11] hover:bg-[#191c24] border border-[#d4af37]/40 rounded-[2px] cursor-pointer"
             title="Pegar letra completa y dividir por estrofas"
           >
             <FileText className="w-3.5 h-3.5" />
@@ -220,24 +220,24 @@ export function SlideEditorView({
 
         {/* Importador rápido de letra */}
         {showBulkPaste && (
-          <div className="p-4 border-b border-white/10 bg-[#071222] space-y-2.5">
-            <p className="text-[11px] text-slate-300 leading-relaxed">
+          <div className="p-4 border-b border-[rgba(245,246,248,0.08)] bg-[#090a0d] space-y-2.5">
+            <p className="text-[11px] text-[#c8ccd6] leading-relaxed">
               Pega la letra separando cada estrofa con una línea en blanco. Opcional: usa
-              <span className="text-[#F3D06B]"> [Coro]</span> en la primera línea de un bloque.
+              <span className="text-[#d4af37]"> [Coro]</span> en la primera línea de un bloque.
             </p>
             <textarea
               rows={5}
               value={bulkText}
               onChange={(e) => setBulkText(e.target.value)}
               placeholder={'[Estrofa 1]\nLínea 1...\nLínea 2...\n\n[Coro]\nLínea 1...'}
-              className="w-full px-2.5 py-2 text-xs text-white placeholder:text-slate-500 bg-[#0A192F] border border-white/15 rounded-lg focus:border-[#D4AF37] focus:outline-none"
+              className="w-full px-2.5 py-2 text-xs text-white placeholder:text-[#636875] bg-[#0c0d11] border border-[rgba(245,246,248,0.12)] rounded-[2px] focus:border-[#d4af37] focus:outline-none"
             />
-            <label className="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer">
+            <label className="flex items-center gap-2 text-[11px] text-[#c8ccd6] cursor-pointer">
               <input
                 type="checkbox"
                 checked={replaceExisting}
                 onChange={(e) => setReplaceExisting(e.target.checked)}
-                className="accent-[#D4AF37]"
+                className="accent-[#d4af37]"
               />
               <span>Reemplazar las diapositivas actuales</span>
             </label>
@@ -245,14 +245,14 @@ export function SlideEditorView({
               <button
                 type="button"
                 onClick={() => setShowBulkPaste(false)}
-                className="px-3 py-1.5 text-xs text-slate-300 hover:text-white cursor-pointer"
+                className="px-3 py-1.5 text-xs text-[#c8ccd6] hover:text-white cursor-pointer"
               >
                 Cancelar
               </button>
               <button
                 type="button"
                 onClick={handleApplyBulkPaste}
-                className="px-3 py-1.5 text-xs font-semibold text-[#071222] bg-[#D4AF37] hover:bg-[#F3D06B] rounded-md cursor-pointer"
+                className="px-3 py-1.5 text-xs font-semibold text-[#090a0d] bg-[#d4af37] hover:bg-[#e5c458] rounded-[2px] cursor-pointer"
               >
                 Dividir y agregar
               </button>
@@ -261,14 +261,14 @@ export function SlideEditorView({
         )}
 
         {/* Lista de diapositivas */}
-        <div className="flex-1 overflow-y-auto divide-y divide-white/[0.06]">
+        <div className="flex-1 overflow-y-auto divide-y divide-[rgba(245,246,248,0.08)]">
           {presentation.slides.map((slide, idx) => {
             const isSelected = slide.id === selectedSlideId;
             return (
               <div
                 key={slide.id}
                 className={`px-3.5 py-2.5 flex items-center gap-2 transition-colors ${
-                  isSelected ? 'bg-[#1A3158]' : 'hover:bg-[#112240]'
+                  isSelected ? 'bg-[#191c24]' : 'hover:bg-[#13151b]'
                 }`}
               >
                 <button
@@ -278,12 +278,12 @@ export function SlideEditorView({
                 >
                   <p
                     className={`text-xs font-semibold truncate ${
-                      isSelected ? 'text-[#F3D06B]' : 'text-slate-100'
+                      isSelected ? 'text-[#d4af37]' : 'text-[#f5f6f8]'
                     }`}
                   >
                     {idx + 1}. {slide.label || `Diapositiva ${idx + 1}`}
                   </p>
-                  <p className="text-[11px] text-[#8BA0C2] truncate mt-0.5">
+                  <p className="text-[11px] text-[#828795] truncate mt-0.5">
                     {slide.text.replace(/\n/g, ' / ') || '(Sin texto)'}
                   </p>
                 </button>
@@ -292,7 +292,7 @@ export function SlideEditorView({
                     type="button"
                     onClick={() => moveSlide(idx, -1)}
                     disabled={idx === 0}
-                    className="p-1 text-slate-400 hover:text-white disabled:opacity-25 cursor-pointer"
+                    className="p-1 text-[#828795] hover:text-white disabled:opacity-25 cursor-pointer"
                     title="Subir"
                   >
                     <ArrowUp className="w-3.5 h-3.5" />
@@ -301,7 +301,7 @@ export function SlideEditorView({
                     type="button"
                     onClick={() => moveSlide(idx, 1)}
                     disabled={idx === presentation.slides.length - 1}
-                    className="p-1 text-slate-400 hover:text-white disabled:opacity-25 cursor-pointer"
+                    className="p-1 text-[#828795] hover:text-white disabled:opacity-25 cursor-pointer"
                     title="Bajar"
                   >
                     <ArrowDown className="w-3.5 h-3.5" />
@@ -309,7 +309,7 @@ export function SlideEditorView({
                   <button
                     type="button"
                     onClick={() => deleteSlide(slide.id)}
-                    className="p-1 text-slate-400 hover:text-red-400 cursor-pointer"
+                    className="p-1 text-[#828795] hover:text-red-400 cursor-pointer"
                     title="Eliminar diapositiva"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -327,17 +327,17 @@ export function SlideEditorView({
           <div className="max-w-3xl mx-auto space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-base font-semibold text-white">
+                <h2 className="font-[family-name:var(--font-display)] text-lg font-semibold tracking-[0.05em] text-[#f5f6f8]">
                   Editando diapositiva {activeSlideIndex + 1}
                 </h2>
-                <p className="text-xs text-[#8BA0C2]">
+                <p className="text-xs text-[#828795]">
                   Los cambios se guardan automáticamente en este navegador.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => onGoLive(presentation.id, activeSlideIndex)}
-                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-[#071222] bg-[#D4AF37] hover:bg-[#F3D06B] rounded-lg transition-colors cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-[#090a0d] bg-[#d4af37] hover:bg-[#e5c458] rounded-[2px] transition-colors cursor-pointer"
               >
                 <Play className="w-3.5 h-3.5" />
                 <span>Proyectar esta diapositiva</span>
@@ -345,7 +345,7 @@ export function SlideEditorView({
             </div>
 
             {/* Vista previa real 16:9 */}
-            <div className="rounded-xl overflow-hidden ring-1 ring-[#D4AF37]/45 shadow-xl bg-black">
+            <div className="rounded-[2px] overflow-hidden ring-1 ring-[#d4af37]/45 shadow-xl bg-black">
               <ProjectionSurface
                 slide={activeSlide}
                 background={activeSlide.backgroundOverride ?? presentation.defaultBackground}
@@ -358,19 +358,19 @@ export function SlideEditorView({
             {/* Formulario de edición */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <label className="block">
-                <span className="block text-xs font-medium text-slate-300 mb-1.5">
+                <span className="block text-xs font-medium text-[#c8ccd6] mb-1.5">
                   Etiqueta (ej. Estrofa 1, Coro, Salmo 23:1)
                 </span>
                 <input
                   type="text"
                   value={activeSlide.label}
                   onChange={(e) => updateSlide(activeSlide.id, { label: e.target.value })}
-                  className="w-full px-3 py-2 text-sm text-white bg-[#112240] border border-white/15 rounded-lg focus:border-[#D4AF37] focus:outline-none"
+                  className="w-full px-3 py-2 text-sm text-white bg-[#13151b] border border-[rgba(245,246,248,0.12)] rounded-[2px] focus:border-[#d4af37] focus:outline-none"
                 />
               </label>
 
               <label className="block">
-                <span className="block text-xs font-medium text-slate-300 mb-1.5">
+                <span className="block text-xs font-medium text-[#c8ccd6] mb-1.5">
                   Subtítulo o referencia bíblica (opcional)
                 </span>
                 <input
@@ -378,13 +378,13 @@ export function SlideEditorView({
                   value={activeSlide.subtitle ?? ''}
                   onChange={(e) => updateSlide(activeSlide.id, { subtitle: e.target.value })}
                   placeholder="Ej. Isaías 40:31 · RV1960"
-                  className="w-full px-3 py-2 text-sm text-white placeholder:text-slate-500 bg-[#112240] border border-white/15 rounded-lg focus:border-[#D4AF37] focus:outline-none"
+                  className="w-full px-3 py-2 text-sm text-white placeholder:text-[#636875] bg-[#13151b] border border-[rgba(245,246,248,0.12)] rounded-[2px] focus:border-[#d4af37] focus:outline-none"
                 />
               </label>
             </div>
 
             <label className="block">
-              <span className="block text-xs font-medium text-slate-300 mb-1.5">
+              <span className="block text-xs font-medium text-[#c8ccd6] mb-1.5">
                 Texto proyectado
               </span>
               <textarea
@@ -392,14 +392,14 @@ export function SlideEditorView({
                 value={activeSlide.text}
                 onChange={(e) => updateSlide(activeSlide.id, { text: e.target.value })}
                 placeholder="Escribe la letra o versículo que aparecerá en pantalla..."
-                className="w-full px-3.5 py-3 text-sm leading-relaxed text-white placeholder:text-slate-500 bg-[#112240] border border-white/15 rounded-lg focus:border-[#D4AF37] focus:outline-none"
+                className="w-full px-3.5 py-3 text-sm leading-relaxed text-white placeholder:text-[#636875] bg-[#13151b] border border-[rgba(245,246,248,0.12)] rounded-[2px] focus:border-[#d4af37] focus:outline-none"
               />
             </label>
 
             {/* Estilo y fondo individual */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4 border-t border-white/10">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4 border-t border-[rgba(245,246,248,0.08)]">
               <label className="block">
-                <span className="block text-xs font-medium text-slate-300 mb-1.5">
+                <span className="block text-xs font-medium text-[#c8ccd6] mb-1.5">
                   Tamaño de letra ({activeSlide.fontSize ?? settings.defaultFontSize}px)
                 </span>
                 <input
@@ -411,13 +411,13 @@ export function SlideEditorView({
                   onChange={(e) =>
                     updateSlide(activeSlide.id, { fontSize: Number(e.target.value) })
                   }
-                  className="w-full accent-[#D4AF37] cursor-pointer mt-2"
+                  className="w-full accent-[#d4af37] cursor-pointer mt-2"
                 />
               </label>
 
               <div>
-                <span className="block text-xs font-medium text-slate-300 mb-1.5">Alineación</span>
-                <div className="grid grid-cols-3 gap-1 p-1 bg-[#071222] rounded-lg border border-white/10">
+                <span className="block text-xs font-medium text-[#c8ccd6] mb-1.5">Alineación</span>
+                <div className="grid grid-cols-3 gap-1 p-1 bg-[#090a0d] rounded-[2px] border border-[rgba(245,246,248,0.08)]">
                   {(['left', 'center', 'right'] as TextAlignment[]).map((al) => {
                     const active = (activeSlide.align ?? 'center') === al;
                     return (
@@ -425,10 +425,10 @@ export function SlideEditorView({
                         key={al}
                         type="button"
                         onClick={() => updateSlide(activeSlide.id, { align: al })}
-                        className={`py-1.5 flex items-center justify-center rounded-md cursor-pointer transition-colors ${
+                        className={`py-1.5 flex items-center justify-center rounded-[2px] cursor-pointer transition-colors ${
                           active
-                            ? 'bg-[#112240] text-[#F3D06B]'
-                            : 'text-slate-400 hover:text-white'
+                            ? 'bg-[#13151b] text-[#d4af37]'
+                            : 'text-[#828795] hover:text-white'
                         }`}
                         title={
                           al === 'left' ? 'Izquierda' : al === 'right' ? 'Derecha' : 'Centrado'
@@ -448,7 +448,7 @@ export function SlideEditorView({
               </div>
 
               <label className="block">
-                <span className="block text-xs font-medium text-slate-300 mb-1.5">Tipografía</span>
+                <span className="block text-xs font-medium text-[#c8ccd6] mb-1.5">Tipografía</span>
                 <select
                   value={activeSlide.fontFamily ?? settings.defaultFontFamily}
                   onChange={(e) =>
@@ -456,7 +456,7 @@ export function SlideEditorView({
                       fontFamily: e.target.value as FontFamilyOption,
                     })
                   }
-                  className="w-full px-3 py-2 text-xs text-white bg-[#112240] border border-white/15 rounded-lg focus:border-[#D4AF37] focus:outline-none cursor-pointer"
+                  className="w-full px-3 py-2 text-xs text-white bg-[#13151b] border border-[rgba(245,246,248,0.12)] rounded-[2px] focus:border-[#d4af37] focus:outline-none cursor-pointer"
                 >
                   <option value="sans">Moderna legible (Plus Jakarta)</option>
                   <option value="display">Solemne serif (Cinzel)</option>
@@ -464,10 +464,10 @@ export function SlideEditorView({
               </label>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-white/10">
-              <span className="text-xs text-[#8BA0C2]">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[rgba(245,246,248,0.08)]">
+              <span className="text-xs text-[#828795]">
                 Fondo de esta diapositiva:{' '}
-                <strong className="text-slate-200 font-medium">
+                <strong className="text-[#e6e8ed] font-medium">
                   {activeSlide.backgroundOverride
                     ? activeSlide.backgroundOverride.name
                     : 'Usa el fondo general'}
@@ -480,7 +480,7 @@ export function SlideEditorView({
                     onClick={() =>
                       updateSlide(activeSlide.id, { backgroundOverride: null })
                     }
-                    className="px-3 py-1.5 text-xs text-slate-300 hover:text-white cursor-pointer"
+                    className="px-3 py-1.5 text-xs text-[#c8ccd6] hover:text-white cursor-pointer"
                   >
                     Quitar fondo propio
                   </button>
@@ -488,9 +488,9 @@ export function SlideEditorView({
                 <button
                   type="button"
                   onClick={() => onOpenBackgroundPicker('slide', activeSlide.id)}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-100 bg-[#112240] hover:bg-[#1A3158] border border-white/15 rounded-lg cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#f5f6f8] bg-[#13151b] hover:bg-[#191c24] border border-[rgba(245,246,248,0.12)] rounded-[2px] cursor-pointer"
                 >
-                  <ImageIcon className="w-3.5 h-3.5 text-[#F3D06B]" />
+                  <ImageIcon className="w-3.5 h-3.5 text-[#d4af37]" />
                   <span>Cambiar fondo individual</span>
                 </button>
               </div>
@@ -498,13 +498,13 @@ export function SlideEditorView({
           </div>
         ) : (
           <div className="h-full flex flex-col items-center justify-center text-center py-12">
-            <p className="text-sm text-slate-300">
+            <p className="text-sm text-[#c8ccd6]">
               Selecciona una diapositiva de la izquierda o crea una nueva.
             </p>
             <button
               type="button"
               onClick={addSlide}
-              className="mt-4 inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-[#071222] bg-[#D4AF37] hover:bg-[#F3D06B] rounded-lg cursor-pointer"
+              className="mt-4 inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-[#090a0d] bg-[#d4af37] hover:bg-[#e5c458] rounded-[2px] cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>Agregar primera diapositiva</span>

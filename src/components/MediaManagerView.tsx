@@ -17,7 +17,12 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useResolvedBackgroundUrl } from '../hooks/useMediaUrl';
-import { deleteMediaFile, getMediaObjectUrl, saveMediaFile } from '../services/mediaStore';
+import {
+  deleteMediaFile,
+  getMediaDataUrl,
+  getMediaObjectUrl,
+  saveMediaFile,
+} from '../services/mediaStore';
 import type {
   AudioPlaybackState,
   MediaAsset,
@@ -106,15 +111,15 @@ function PdfPageThumb({
     <button
       type="button"
       onClick={onClick}
-      className={`group flex flex-col rounded-lg overflow-hidden border transition-all text-left cursor-pointer ${
+      className={`group flex flex-col rounded-[2px] overflow-hidden border transition-all text-left cursor-pointer ${
         isLive
-          ? 'bg-[#1A3158] border-[#D4AF37] ring-1 ring-[#D4AF37]'
+          ? 'bg-[#191c24] border-[#d4af37] ring-1 ring-[#d4af37]'
           : isSelected
-            ? 'bg-[#1A3158]/70 border-[#D4AF37]/60'
-            : 'bg-[#071222] border-white/10 hover:border-[#D4AF37]/45'
+            ? 'bg-[#191c24]/70 border-[#d4af37]/60'
+            : 'bg-[#090a0d] border-[rgba(245,246,248,0.08)] hover:border-[#d4af37]/45'
       }`}
     >
-      <div className="aspect-video w-full bg-[#071222] overflow-hidden flex items-center justify-center">
+      <div className="aspect-video w-full bg-[#090a0d] overflow-hidden flex items-center justify-center">
         {url ? (
           <img
             src={url}
@@ -123,14 +128,14 @@ function PdfPageThumb({
             draggable={false}
           />
         ) : (
-          <span className="text-[10px] text-slate-400">Cargando…</span>
+          <span className="text-[10px] text-[#828795]">Cargando…</span>
         )}
       </div>
       <div className="px-2 py-1.5 flex items-center justify-between text-[11px] tabular-nums">
-        <span className={isLive ? 'text-[#F3D06B] font-semibold' : 'text-slate-200'}>
+        <span className={isLive ? 'text-[#d4af37] font-semibold' : 'text-[#e6e8ed]'}>
           Pág. {pageNumber}
         </span>
-        {isLive && <span className="text-[10px] font-semibold text-[#F3D06B]">En vivo</span>}
+        {isLive && <span className="text-[10px] font-semibold text-[#d4af37]">En vivo</span>}
       </div>
     </button>
   );
@@ -145,7 +150,7 @@ function ImagePreview({ mediaId, fallback, alt }: { mediaId?: string; fallback?:
       setResolved(fallback ?? '');
       return;
     }
-    void getMediaObjectUrl(mediaId).then((url) => {
+    void getMediaDataUrl(mediaId).then((url) => {
       if (active && url) setResolved(url);
     });
     return () => {
@@ -155,12 +160,12 @@ function ImagePreview({ mediaId, fallback, alt }: { mediaId?: string; fallback?:
 
   if (!resolved) {
     return (
-      <div className="w-full h-full flex items-center justify-center bg-[#071222]">
+      <div className="w-full h-full flex items-center justify-center bg-[#090a0d]">
         <ImageIcon className="w-8 h-8 text-slate-500" />
       </div>
     );
   }
-  return <img src={resolved} alt={alt} className="w-full h-full object-contain bg-[#071222]" />;
+  return <img src={resolved} alt={alt} className="w-full h-full object-contain bg-[#090a0d]" />;
 }
 
 export function MediaManagerView({
@@ -301,6 +306,7 @@ export function MediaManagerView({
           addedCount += 1;
         }
       } catch (err) {
+        console.error('[Multimedia] Error cargando archivo:', file.name, err);
         const msg = err instanceof Error ? err.message : 'Error procesando el archivo.';
         setUploadError(`No se pudo cargar "${file.name}": ${msg}`);
       }
@@ -352,10 +358,10 @@ export function MediaManagerView({
   };
 
   const renderKindIcon = (kind: MediaAssetKind) => {
-    if (kind === 'image') return <ImageIcon className="w-4 h-4 text-[#F3D06B]" />;
-    if (kind === 'video') return <Film className="w-4 h-4 text-[#F3D06B]" />;
-    if (kind === 'audio') return <Music className="w-4 h-4 text-[#F3D06B]" />;
-    return <FileText className="w-4 h-4 text-[#F3D06B]" />;
+    if (kind === 'image') return <ImageIcon className="w-4 h-4 text-[#d4af37]" />;
+    if (kind === 'video') return <Film className="w-4 h-4 text-[#d4af37]" />;
+    if (kind === 'audio') return <Music className="w-4 h-4 text-[#d4af37]" />;
+    return <FileText className="w-4 h-4 text-[#d4af37]" />;
   };
 
   const pdfPages = selectedAsset?.pdfPageMediaIds ?? [];
@@ -372,20 +378,20 @@ export function MediaManagerView({
   );
 
   return (
-    <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden bg-[#0A192F]">
+    <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden bg-[#0c0d11]">
       {/* Columna izquierda: Carga de archivos y biblioteca multimedia */}
-      <aside className="w-full lg:w-[330px] shrink-0 flex flex-col bg-[#112240]/80 border-r border-white/10 overflow-hidden">
-        <div className="p-4 border-b border-white/10 space-y-3 shrink-0">
+      <aside className="w-full lg:w-[330px] shrink-0 flex flex-col bg-[#13151b]/80 border-r border-[rgba(245,246,248,0.08)] overflow-hidden">
+        <div className="p-4 border-b border-[rgba(245,246,248,0.08)] space-y-3 shrink-0">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-white">Multimedia</h2>
+            <h2 className="font-[family-name:var(--font-display)] text-lg font-semibold tracking-[0.05em] text-[#f5f6f8]">Multimedia</h2>
             <button
               type="button"
               onClick={onToggleMuteAll}
               title="Silenciar o activar todo el audio y video (Atajo: M)"
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium rounded-md border cursor-pointer whitespace-nowrap transition-colors ${
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium rounded-[2px] border cursor-pointer whitespace-nowrap transition-colors ${
                 allMuted
                   ? 'bg-red-700/80 border-red-400 text-white'
-                  : 'bg-[#0A192F] border-white/15 text-slate-200 hover:border-[#D4AF37]/60 hover:text-[#F3D06B]'
+                  : 'bg-[#0c0d11] border-[rgba(245,246,248,0.12)] text-[#e6e8ed] hover:border-[#d4af37]/60 hover:text-[#d4af37]'
               }`}
             >
               {allMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
@@ -414,15 +420,15 @@ export function MediaManagerView({
                 fileInputRef.current?.click();
               }
             }}
-            className={`p-3.5 rounded-xl border border-dashed text-center cursor-pointer transition-colors ${
+            className={`p-3.5 rounded-[2px] border border-dashed text-center cursor-pointer transition-colors ${
               isDragging
-                ? 'bg-[#1A3158] border-[#F3D06B]'
-                : 'bg-[#071222]/80 border-[#D4AF37]/45 hover:bg-[#1A3158]/55 hover:border-[#D4AF37]'
+                ? 'bg-[#191c24] border-[#d4af37]'
+                : 'bg-[#090a0d]/80 border-[#d4af37]/45 hover:bg-[#191c24]/55 hover:border-[#d4af37]'
             }`}
           >
-            <Upload className="w-5 h-5 text-[#F3D06B] mx-auto mb-1.5" />
+            <Upload className="w-5 h-5 text-[#d4af37] mx-auto mb-1.5" />
             <p className="text-xs font-semibold text-white">Cargar fotos, videos, audio o PDF</p>
-            <p className="text-[10px] text-slate-400 mt-0.5">
+            <p className="text-[10px] text-[#828795] mt-0.5">
               JPG, PNG, WEBP, MP4, WEBM, MP3, WAV, OGG, PDF
             </p>
           </div>
@@ -439,27 +445,27 @@ export function MediaManagerView({
           />
 
           {uploadStatus && (
-            <div className="px-3 py-2 rounded-lg text-[11px] bg-[#1A3158] border border-[#D4AF37]/45 text-[#F3D06B]">
+            <div className="px-3 py-2 rounded-[2px] text-[11px] bg-[#191c24] border border-[#d4af37]/45 text-[#d4af37]">
               {uploadStatus}
             </div>
           )}
           {uploadError && (
-            <div className="px-3 py-2 rounded-lg text-[11px] bg-red-950/60 border border-red-500/40 text-red-200">
+            <div className="px-3 py-2 rounded-[2px] text-[11px] bg-red-950/60 border border-red-500/40 text-red-200">
               {uploadError}
             </div>
           )}
 
           {/* Filtros por tipo */}
-          <div className="grid grid-cols-5 gap-1 p-1 bg-[#071222] rounded-lg">
+          <div className="grid grid-cols-5 gap-1 p-1 bg-[#090a0d] rounded-[2px]">
             {FILTER_OPTIONS.map((opt) => (
               <button
                 key={opt.id}
                 type="button"
                 onClick={() => setFilter(opt.id)}
-                className={`py-1.5 text-[10px] font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                className={`py-1.5 text-[10px] font-medium rounded-[2px] transition-colors cursor-pointer whitespace-nowrap ${
                   filter === opt.id
-                    ? 'bg-[#1A3158] text-[#F3D06B]'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-[#191c24] text-[#d4af37]'
+                    : 'text-[#828795] hover:text-[#e6e8ed]'
                 }`}
               >
                 {opt.label}
@@ -469,12 +475,12 @@ export function MediaManagerView({
         </div>
 
         {/* Lista de archivos multimedia */}
-        <div className="flex-1 overflow-y-auto divide-y divide-white/[0.06]">
+        <div className="flex-1 overflow-y-auto divide-y divide-[rgba(245,246,248,0.08)]">
           {filteredAssets.length === 0 ? (
             <div className="p-6 text-center space-y-2">
-              <p className="text-xs text-slate-300">No hay archivos en esta categoría.</p>
-              <p className="text-[11px] text-slate-400">
-                Los archivos pesados se guardan con URLs de objeto e IndexedDB sin llenar localStorage.
+              <p className="text-xs text-[#c8ccd6]">No hay archivos en esta categoría.</p>
+              <p className="text-[11px] text-[#828795]">
+                Fotos, videos, audios y páginas PDF se guardan en IndexedDB (<span className="text-[#c8ccd6] font-mono">tfv_media_store_v1 / media_blobs</span>) y se envían al proyector sin llenar localStorage.
               </p>
             </div>
           ) : (
@@ -493,10 +499,10 @@ export function MediaManagerView({
                   key={asset.id}
                   className={`group px-3.5 py-2.5 flex items-center gap-3 transition-colors ${
                     isLiveAsset
-                      ? 'bg-[#1A3158] border-l-2 border-l-[#D4AF37]'
+                      ? 'bg-[#191c24] border-l-2 border-l-[#d4af37]'
                       : isSelected
-                        ? 'bg-[#1A3158]/70'
-                        : 'hover:bg-[#112240]'
+                        ? 'bg-[#191c24]/70'
+                        : 'hover:bg-[#13151b]'
                   }`}
                 >
                   <button
@@ -504,7 +510,7 @@ export function MediaManagerView({
                     onClick={() => setSelectedAssetId(asset.id)}
                     className="flex-1 min-w-0 flex items-center gap-3 text-left cursor-pointer"
                   >
-                    <div className="w-11 h-8 rounded bg-[#071222] border border-white/10 overflow-hidden flex items-center justify-center shrink-0">
+                    <div className="w-11 h-8 rounded bg-[#090a0d] border border-[rgba(245,246,248,0.08)] overflow-hidden flex items-center justify-center shrink-0">
                       {asset.thumbnailDataUrl ? (
                         <img
                           src={asset.thumbnailDataUrl}
@@ -516,8 +522,8 @@ export function MediaManagerView({
                       )}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="text-xs font-medium text-slate-100 truncate">{asset.name}</p>
-                      <p className="text-[10px] text-slate-400 tabular-nums truncate">
+                      <p className="text-xs font-medium text-[#f5f6f8] truncate">{asset.name}</p>
+                      <p className="text-[10px] text-[#828795] tabular-nums truncate">
                         {asset.kind.toUpperCase()} · {formatFileSize(asset.sizeBytes)}
                         {asset.duration ? ` · ${formatTimeMMSS(asset.duration)}` : ''}
                         {asset.pageCount ? ` · ${asset.pageCount} págs.` : ''}
@@ -532,7 +538,7 @@ export function MediaManagerView({
                       type="button"
                       onClick={() => handleAddMediaToRundown(asset)}
                       title="Agregar a la cola de servicio"
-                      className="p-1.5 text-slate-300 hover:text-[#F3D06B] rounded cursor-pointer"
+                      className="p-1.5 text-[#c8ccd6] hover:text-[#d4af37] rounded cursor-pointer"
                     >
                       <ListPlus className="w-3.5 h-3.5" />
                     </button>
@@ -542,7 +548,7 @@ export function MediaManagerView({
                         void handleRemoveAsset(asset);
                       }}
                       title="Eliminar archivo"
-                      className="p-1.5 text-slate-400 hover:text-red-400 rounded cursor-pointer"
+                      className="p-1.5 text-[#828795] hover:text-red-400 rounded cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -558,16 +564,16 @@ export function MediaManagerView({
       <div className="flex-1 flex flex-col min-w-0 overflow-y-auto p-6 space-y-5">
         {!selectedAsset ? (
           <div className="flex-1 flex items-center justify-center">
-            <div className="max-w-md text-center space-y-3 p-8 rounded-2xl bg-[#112240] border border-[#D4AF37]/25">
-              <Film className="w-8 h-8 text-[#F3D06B] mx-auto" />
-              <h1 className="text-lg font-semibold text-white">Gestor Multimedia</h1>
-              <p className="text-sm text-slate-300 leading-relaxed">
+            <div className="max-w-md text-center space-y-3 p-8 rounded-[2px] bg-[#13151b] border border-[#d4af37]/25">
+              <Film className="w-8 h-8 text-[#d4af37] mx-auto" />
+              <h1 className="font-[family-name:var(--font-display)] text-xl font-semibold tracking-[0.05em] text-[#f5f6f8]">Gestor Multimedia</h1>
+              <p className="text-sm text-[#c8ccd6] leading-relaxed">
                 Carga imágenes, videos MP4/WEBM, pistas de audio MP3/WAV/OGG o presentaciones en PDF para proyectarlas y controlarlas en vivo.
               </p>
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-[#0A192F] bg-[#D4AF37] hover:bg-[#F3D06B] rounded-lg cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-[#0c0d11] bg-[#d4af37] hover:bg-[#e5c458] rounded-[2px] cursor-pointer"
               >
                 <Upload className="w-4 h-4" />
                 <span>Seleccionar archivos</span>
@@ -577,13 +583,13 @@ export function MediaManagerView({
         ) : (
           <div className="max-w-4xl space-y-5">
             {/* Encabezado del recurso seleccionado */}
-            <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-white/10">
+            <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-[rgba(245,246,248,0.08)]">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   {renderKindIcon(selectedAsset.kind)}
-                  <h1 className="text-lg font-semibold text-white truncate">{selectedAsset.name}</h1>
+                  <h1 className="font-[family-name:var(--font-display)] text-xl font-semibold tracking-[0.05em] text-[#f5f6f8] truncate">{selectedAsset.name}</h1>
                 </div>
-                <p className="mt-1 text-xs text-slate-400 tabular-nums">
+                <p className="mt-1 text-xs text-[#828795] tabular-nums">
                   {selectedAsset.kind.toUpperCase()} · {formatFileSize(selectedAsset.sizeBytes)}
                   {selectedAsset.duration ? ` · ${formatTimeMMSS(selectedAsset.duration)}` : ''}
                   {selectedAsset.pageCount ? ` · ${selectedAsset.pageCount} páginas` : ''}
@@ -594,9 +600,9 @@ export function MediaManagerView({
                 <button
                   type="button"
                   onClick={() => handleAddMediaToRundown(selectedAsset)}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-100 bg-[#112240] hover:bg-[#1A3158] border border-white/15 rounded-lg cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#f5f6f8] bg-[#13151b] hover:bg-[#191c24] border border-[rgba(245,246,248,0.12)] rounded-[2px] cursor-pointer"
                 >
-                  <ListPlus className="w-3.5 h-3.5 text-[#F3D06B]" />
+                  <ListPlus className="w-3.5 h-3.5 text-[#d4af37]" />
                   <span>Agregar a cola</span>
                 </button>
                 {selectedAsset.kind === 'image' && (
@@ -604,15 +610,15 @@ export function MediaManagerView({
                     <button
                       type="button"
                       onClick={() => onUseImageAsBackground(selectedAsset)}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-100 bg-[#112240] hover:bg-[#1A3158] border border-white/15 rounded-lg cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#f5f6f8] bg-[#13151b] hover:bg-[#191c24] border border-[rgba(245,246,248,0.12)] rounded-[2px] cursor-pointer"
                     >
-                      <ImageIcon className="w-3.5 h-3.5 text-[#F3D06B]" />
+                      <ImageIcon className="w-3.5 h-3.5 text-[#d4af37]" />
                       <span>Usar como fondo</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => onProjectImage(selectedAsset)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0A192F] bg-[#D4AF37] hover:bg-[#F3D06B] rounded-lg cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0c0d11] bg-[#d4af37] hover:bg-[#e5c458] rounded-[2px] cursor-pointer"
                     >
                       <Play className="w-3.5 h-3.5" />
                       <span>Proyectar foto</span>
@@ -623,7 +629,7 @@ export function MediaManagerView({
                   <button
                     type="button"
                     onClick={() => onProjectVideo(selectedAsset)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0A192F] bg-[#D4AF37] hover:bg-[#F3D06B] rounded-lg cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0c0d11] bg-[#d4af37] hover:bg-[#e5c458] rounded-[2px] cursor-pointer"
                   >
                     <Play className="w-3.5 h-3.5" />
                     <span>Proyectar video</span>
@@ -633,7 +639,7 @@ export function MediaManagerView({
                   <button
                     type="button"
                     onClick={() => onSelectAudio(selectedAsset, true)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0A192F] bg-[#D4AF37] hover:bg-[#F3D06B] rounded-lg cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0c0d11] bg-[#d4af37] hover:bg-[#e5c458] rounded-[2px] cursor-pointer"
                   >
                     <Play className="w-3.5 h-3.5" />
                     <span>Reproducir audio</span>
@@ -644,7 +650,7 @@ export function MediaManagerView({
 
             {/* FOTO */}
             {selectedAsset.kind === 'image' && (
-              <div className="aspect-video w-full rounded-xl overflow-hidden bg-[#071222] border border-white/10">
+              <div className="aspect-video w-full rounded-[2px] overflow-hidden bg-[#090a0d] border border-[rgba(245,246,248,0.08)]">
                 <ImagePreview
                   mediaId={selectedAsset.mediaId}
                   fallback={selectedAsset.thumbnailDataUrl}
@@ -657,9 +663,9 @@ export function MediaManagerView({
             {selectedAsset.kind === 'video' && (
               <div className="space-y-4">
                 <VideoPreviewBox mediaId={selectedAsset.mediaId} />
-                <div className="p-4 rounded-xl bg-[#112240] border border-white/10 space-y-3">
+                <div className="p-4 rounded-[2px] bg-[#13151b] border border-[rgba(245,246,248,0.08)] space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-[#F3D06B]">
+                    <span className="text-xs font-semibold text-[#d4af37]">
                       {currentVideoIsSelected
                         ? 'Controles del video en proyector (en vivo)'
                         : 'Proyecta este video para controlar la salida del proyector'}
@@ -674,7 +680,7 @@ export function MediaManagerView({
                             onUpdateVideoState({ isPlaying: !videoState?.isPlaying });
                           }
                         }}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#0A192F] bg-[#D4AF37] hover:bg-[#F3D06B] rounded-lg cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#0c0d11] bg-[#d4af37] hover:bg-[#e5c458] rounded-[2px] cursor-pointer"
                       >
                         {currentVideoIsSelected && videoState?.isPlaying ? (
                           <>
@@ -692,7 +698,7 @@ export function MediaManagerView({
                         type="button"
                         disabled={!currentVideoIsSelected}
                         onClick={onRestartVideo}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs text-slate-100 bg-[#0A192F] hover:bg-[#1A3158] disabled:opacity-40 border border-white/15 rounded-lg cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs text-[#f5f6f8] bg-[#0c0d11] hover:bg-[#191c24] disabled:opacity-40 border border-[rgba(245,246,248,0.12)] rounded-[2px] cursor-pointer"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
                         <span>Reiniciar</span>
@@ -701,10 +707,10 @@ export function MediaManagerView({
                         type="button"
                         disabled={!currentVideoIsSelected}
                         onClick={() => onUpdateVideoState({ isLooping: !videoState?.isLooping })}
-                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs rounded-lg border cursor-pointer disabled:opacity-40 ${
+                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs rounded-[2px] border cursor-pointer disabled:opacity-40 ${
                           currentVideoIsSelected && videoState?.isLooping
-                            ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-[#F3D06B]'
-                            : 'bg-[#0A192F] border-white/15 text-slate-200 hover:bg-[#1A3158]'
+                            ? 'bg-[#d4af37]/20 border-[#d4af37] text-[#d4af37]'
+                            : 'bg-[#0c0d11] border-[rgba(245,246,248,0.12)] text-[#e6e8ed] hover:bg-[#191c24]'
                         }`}
                       >
                         <Repeat className="w-3.5 h-3.5" />
@@ -718,7 +724,7 @@ export function MediaManagerView({
                       type="button"
                       disabled={!currentVideoIsSelected}
                       onClick={() => onUpdateVideoState({ isMuted: !videoState?.isMuted })}
-                      className="p-1.5 text-slate-200 hover:text-[#F3D06B] disabled:opacity-40 cursor-pointer"
+                      className="p-1.5 text-[#e6e8ed] hover:text-[#d4af37] disabled:opacity-40 cursor-pointer"
                       aria-label="Silenciar video"
                     >
                       {allMuted || (currentVideoIsSelected && videoState?.isMuted) ? (
@@ -740,9 +746,9 @@ export function MediaManagerView({
                           isMuted: Number(e.target.value) === 0,
                         })
                       }
-                      className="flex-1 accent-[#D4AF37] cursor-pointer disabled:opacity-40"
+                      className="flex-1 accent-[#d4af37] cursor-pointer disabled:opacity-40"
                     />
-                    <span className="text-[11px] font-[family-name:var(--font-mono)] text-slate-300 tabular-nums w-10 text-right">
+                    <span className="text-[11px] font-[family-name:var(--font-mono)] text-[#c8ccd6] tabular-nums w-10 text-right">
                       {Math.round((currentVideoIsSelected ? (videoState?.volume ?? 0.8) : 0.8) * 100)}%
                     </span>
                   </div>
@@ -752,10 +758,10 @@ export function MediaManagerView({
 
             {/* AUDIO */}
             {selectedAsset.kind === 'audio' && (
-              <div className="p-5 rounded-xl bg-[#112240] border border-[#D4AF37]/35 space-y-4">
+              <div className="p-5 rounded-[2px] bg-[#13151b] border border-[#d4af37]/35 space-y-4">
                 <div className="space-y-1">
-                  <p className="text-xs font-semibold text-[#F3D06B]">Reproductor de Audio en Paralelo</p>
-                  <p className="text-xs text-slate-300">
+                  <p className="text-xs font-semibold text-[#d4af37]">Reproductor de Audio en Paralelo</p>
+                  <p className="text-xs text-[#c8ccd6]">
                     La pista sigue sonando en la consola mientras cambias de pestaña o proyectas diapositivas, versículos o páginas PDF.
                   </p>
                 </div>
@@ -774,9 +780,9 @@ export function MediaManagerView({
                       }
                       onSeekAudio(Number(e.target.value));
                     }}
-                    className="w-full accent-[#D4AF37] cursor-pointer"
+                    className="w-full accent-[#d4af37] cursor-pointer"
                   />
-                  <div className="flex items-center justify-between text-[11px] font-[family-name:var(--font-mono)] text-slate-400 tabular-nums">
+                  <div className="flex items-center justify-between text-[11px] font-[family-name:var(--font-mono)] text-[#828795] tabular-nums">
                     <span>{formatTimeMMSS(currentAudioIsSelected ? audioState.currentTime : 0)}</span>
                     <span>
                       {formatTimeMMSS(
@@ -797,7 +803,7 @@ export function MediaManagerView({
                           onUpdateAudioState({ isPlaying: !audioState.isPlaying });
                         }
                       }}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#0A192F] bg-[#D4AF37] hover:bg-[#F3D06B] rounded-lg cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#0c0d11] bg-[#d4af37] hover:bg-[#e5c458] rounded-[2px] cursor-pointer"
                     >
                       {currentAudioIsSelected && audioState.isPlaying ? (
                         <>
@@ -815,7 +821,7 @@ export function MediaManagerView({
                       type="button"
                       disabled={!currentAudioIsSelected}
                       onClick={onRestartAudio}
-                      className="inline-flex items-center gap-1 px-3 py-2 text-xs text-slate-100 bg-[#0A192F] hover:bg-[#1A3158] disabled:opacity-40 border border-white/15 rounded-lg cursor-pointer"
+                      className="inline-flex items-center gap-1 px-3 py-2 text-xs text-[#f5f6f8] bg-[#0c0d11] hover:bg-[#191c24] disabled:opacity-40 border border-[rgba(245,246,248,0.12)] rounded-[2px] cursor-pointer"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                       <span>Reiniciar</span>
@@ -828,10 +834,10 @@ export function MediaManagerView({
                         }
                         onUpdateAudioState({ isLooping: !audioState.isLooping });
                       }}
-                      className={`inline-flex items-center gap-1 px-3 py-2 text-xs rounded-lg border cursor-pointer ${
+                      className={`inline-flex items-center gap-1 px-3 py-2 text-xs rounded-[2px] border cursor-pointer ${
                         audioState.isLooping
-                          ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-[#F3D06B]'
-                          : 'bg-[#0A192F] border-white/15 text-slate-200 hover:bg-[#1A3158]'
+                          ? 'bg-[#d4af37]/20 border-[#d4af37] text-[#d4af37]'
+                          : 'bg-[#0c0d11] border-[rgba(245,246,248,0.12)] text-[#e6e8ed] hover:bg-[#191c24]'
                       }`}
                     >
                       <Repeat className="w-3.5 h-3.5" />
@@ -843,7 +849,7 @@ export function MediaManagerView({
                     <button
                       type="button"
                       onClick={() => onUpdateAudioState({ isMuted: !audioState.isMuted })}
-                      className="p-1.5 text-slate-200 hover:text-[#F3D06B] cursor-pointer"
+                      className="p-1.5 text-[#e6e8ed] hover:text-[#d4af37] cursor-pointer"
                       aria-label="Silenciar audio"
                     >
                       {allMuted || audioState.isMuted ? (
@@ -864,7 +870,7 @@ export function MediaManagerView({
                           isMuted: Number(e.target.value) === 0,
                         })
                       }
-                      className="flex-1 accent-[#D4AF37] cursor-pointer"
+                      className="flex-1 accent-[#d4af37] cursor-pointer"
                     />
                   </div>
                 </div>
@@ -875,16 +881,16 @@ export function MediaManagerView({
             {selectedAsset.kind === 'pdf' && (
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <span className="text-xs text-slate-200 tabular-nums">
+                  <span className="text-xs text-[#e6e8ed] tabular-nums">
                     Página {safePdfPageIdx + 1} de {pdfPages.length}
                   </span>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => handleAddMediaToRundown(selectedAsset, safePdfPageIdx)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 text-xs text-slate-100 bg-[#112240] hover:bg-[#1A3158] border border-white/15 rounded-lg cursor-pointer"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 text-xs text-[#f5f6f8] bg-[#13151b] hover:bg-[#191c24] border border-[rgba(245,246,248,0.12)] rounded-[2px] cursor-pointer"
                     >
-                      <ListPlus className="w-3.5 h-3.5 text-[#F3D06B]" />
+                      <ListPlus className="w-3.5 h-3.5 text-[#d4af37]" />
                       <span>Pág. a cola</span>
                     </button>
                     <button
@@ -895,7 +901,7 @@ export function MediaManagerView({
                         setActivePdfPageIndex(prev);
                         onProjectPdfPage(selectedAsset, prev);
                       }}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 text-xs text-white bg-[#112240] hover:bg-[#1A3158] disabled:opacity-40 border border-white/15 rounded-lg cursor-pointer"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 text-xs text-white bg-[#13151b] hover:bg-[#191c24] disabled:opacity-40 border border-[rgba(245,246,248,0.12)] rounded-[2px] cursor-pointer"
                     >
                       <ChevronLeft className="w-4 h-4" />
                       <span>Anterior</span>
@@ -908,7 +914,7 @@ export function MediaManagerView({
                         setActivePdfPageIndex(next);
                         onProjectPdfPage(selectedAsset, next);
                       }}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-[#0A192F] bg-[#D4AF37] hover:bg-[#F3D06B] disabled:opacity-40 rounded-lg cursor-pointer"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-[#0c0d11] bg-[#d4af37] hover:bg-[#e5c458] disabled:opacity-40 rounded-[2px] cursor-pointer"
                     >
                       <span>Siguiente</span>
                       <ChevronRight className="w-4 h-4" />
@@ -919,7 +925,7 @@ export function MediaManagerView({
                 {/* Página activa en grande */}
                 {pdfPages[safePdfPageIdx] && (
                   <div className="space-y-2">
-                    <div className="aspect-video w-full rounded-xl overflow-hidden bg-white border-2 border-[#D4AF37]/70">
+                    <div className="aspect-video w-full rounded-[2px] overflow-hidden bg-white border-2 border-[#d4af37]/70">
                       <ImagePreview
                         mediaId={pdfPages[safePdfPageIdx]}
                         alt={`${selectedAsset.name} página ${safePdfPageIdx + 1}`}
@@ -929,7 +935,7 @@ export function MediaManagerView({
                       <button
                         type="button"
                         onClick={() => onProjectPdfPage(selectedAsset, safePdfPageIdx)}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#0A192F] bg-[#D4AF37] hover:bg-[#F3D06B] rounded-lg cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#0c0d11] bg-[#d4af37] hover:bg-[#e5c458] rounded-[2px] cursor-pointer"
                       >
                         <Play className="w-3.5 h-3.5" />
                         <span>Proyectar página {safePdfPageIdx + 1}</span>
@@ -982,14 +988,14 @@ function VideoPreviewBox({ mediaId }: { mediaId?: string }) {
 
   if (!url) {
     return (
-      <div className="aspect-video w-full rounded-xl bg-[#071222] border border-white/10 flex items-center justify-center">
+      <div className="aspect-video w-full rounded-[2px] bg-[#090a0d] border border-[rgba(245,246,248,0.08)] flex items-center justify-center">
         <Film className="w-8 h-8 text-slate-500" />
       </div>
     );
   }
 
   return (
-    <div className="aspect-video w-full rounded-xl overflow-hidden bg-black border border-white/10">
+    <div className="aspect-video w-full rounded-[2px] overflow-hidden bg-black border border-[rgba(245,246,248,0.08)]">
       <video src={url} controls muted playsInline className="w-full h-full object-contain" />
     </div>
   );

@@ -28,7 +28,7 @@ import {
   saveBibleDatasetHybrid,
   saveSongbookDatasetHybrid,
 } from './services/dataStore';
-import { deleteMediaFile, getMediaObjectUrl } from './services/mediaStore';
+import { deleteMediaFile, getMediaBlob, getMediaDataUrl, getMediaObjectUrl } from './services/mediaStore';
 import {
   clearSavedBible,
   createInitialState,
@@ -229,25 +229,117 @@ function OperatorConsole() {
   const projectionWinRef = useRef<Window | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
-  const commitLiveState = useCallback((next: LiveProjectionState) => {
-    payloadRef.current = next;
-    setLiveState(next);
-    // 1. Sincronización inmediata: localStorage('feviva_live_state') + BroadcastChannel('feviva_projector')
-    if (transportRef.current) {
-      transportRef.current.publishState(next);
-    } else {
-      saveLiveStateToStorage(next);
-    }
-    // 2. Envío directo al popup externo (funciona incluso con Storage Partitioning de Chrome en iframes)
-    try {
-      const popup = projectionWinRef.current;
-      if (popup && !popup.closed) {
-        popup.postMessage(next, window.location.origin);
+  const pushMediaDataToProjector = useCallback(
+    async (
+      mediaId: string,
+      mediaType: 'image' | 'video',
+      targetWin?: Window | null
+    ) => {
+      try {
+        if (mediaType === 'image') {
+          const dataUrl = await getMediaDataUrl(mediaId);
+          if (!dataUrl) return;
+          const msg = {
+            type: 'MEDIA_DATA' as const,
+            mediaId,
+            mediaType: 'image' as const,
+            dataUrl,
+          };
+          transportRef.current?.sendMessage(msg);
+          const popup = targetWin ?? projectionWinRef.current;
+          if (popup && !popup.closed) {
+            popup.postMessage({ ...msg, timestamp: Date.now() }, window.location.origin);
+          }
+          // También actualizar el payloadRef si sigue siendo el fondo activo (o fondo de logo)
+          const cur = payloadRef.current;
+          if (
+            cur.displayMode === 'logo' &&
+            cur.logoBackground?.mediaId === mediaId &&
+            !cur.logoBackground.value.startsWith('data:')
+          ) {
+            const enriched: LiveProjectionState = {
+              ...cur,
+              backgroundUrl: dataUrl,
+              logoBackground: { ...cur.logoBackground, value: dataUrl },
+              timestamp: Date.now(),
+            };
+            payloadRef.current = enriched;
+            setLiveState(enriched);
+            transportRef.current?.publishState(enriched);
+            if (popup && !popup.closed) {
+              popup.postMessage(enriched, window.location.origin);
+            }
+          } else if (cur.background?.mediaId === mediaId && !cur.background.value.startsWith('data:')) {
+            const enriched: LiveProjectionState = {
+              ...cur,
+              backgroundUrl: dataUrl,
+              background: { ...cur.background, value: dataUrl },
+              timestamp: Date.now(),
+            };
+            payloadRef.current = enriched;
+            setLiveState(enriched);
+            transportRef.current?.publishState(enriched);
+            if (popup && !popup.closed) {
+              popup.postMessage(enriched, window.location.origin);
+            }
+          }
+        } else {
+          const blob = await getMediaBlob(mediaId);
+          if (!blob) return;
+          const buffer = await blob.arrayBuffer();
+          const msg = {
+            type: 'MEDIA_DATA' as const,
+            mediaId,
+            mediaType: 'video' as const,
+            buffer,
+            mimeType: blob.type || 'video/mp4',
+          };
+          transportRef.current?.sendMessage(msg);
+          const popup = targetWin ?? projectionWinRef.current;
+          if (popup && !popup.closed) {
+            popup.postMessage({ ...msg, timestamp: Date.now() }, window.location.origin);
+          }
+        }
+      } catch {
+        // Ignorar si la ventana fue cerrada o no se pudo leer el recurso
       }
-    } catch {
-      // Ignorar si la ventana aún está cargando o fue cerrada
-    }
-  }, []);
+    },
+    []
+  );
+
+  const commitLiveState = useCallback(
+    (next: LiveProjectionState) => {
+      payloadRef.current = next;
+      setLiveState(next);
+      // 1. Sincronización inmediata: localStorage('feviva_live_state') + BroadcastChannel('feviva_projector')
+      if (transportRef.current) {
+        transportRef.current.publishState(next);
+      } else {
+        saveLiveStateToStorage(next);
+      }
+      // 2. Envío directo al popup externo (funciona incluso con Storage Partitioning de Chrome en iframes)
+      try {
+        const popup = projectionWinRef.current;
+        if (popup && !popup.closed) {
+          popup.postMessage(next, window.location.origin);
+        }
+      } catch {
+        // Ignorar si la ventana aún está cargando o fue cerrada
+      }
+      // 3. Si el fondo activo es una imagen/PDF/video en IndexedDB sin data URL, enviarlo de inmediato
+      const activeBg = next.displayMode === 'logo' ? next.logoBackground : next.background;
+      if (activeBg?.mediaId && (activeBg.type === 'image' || activeBg.type === 'video')) {
+        const needsImageData =
+          activeBg.type === 'image' &&
+          (!activeBg.value || activeBg.value.startsWith('blob:') || !activeBg.value.startsWith('data:'));
+        const needsVideoData = activeBg.type === 'video';
+        if (needsImageData || needsVideoData) {
+          void pushMediaDataToProjector(activeBg.mediaId, activeBg.type);
+        }
+      }
+    },
+    [pushMediaDataToProjector]
+  );
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -390,20 +482,43 @@ function OperatorConsole() {
         } catch {
           // Ignorar
         }
+        const activeBg =
+          payloadRef.current.displayMode === 'logo'
+            ? payloadRef.current.logoBackground
+            : payloadRef.current.background;
+        if (activeBg?.mediaId && (activeBg.type === 'image' || activeBg.type === 'video')) {
+          void pushMediaDataToProjector(activeBg.mediaId, activeBg.type);
+        }
+      } else if (message.type === 'REQUEST_MEDIA' && message.mediaId && message.mediaType) {
+        void pushMediaDataToProjector(message.mediaId, message.mediaType);
       }
     });
 
     const handlePopupMessage = (event: MessageEvent<unknown>) => {
       if (event.origin !== window.location.origin) return;
-      const data = event.data as { type?: string } | null;
+      const data = event.data as {
+        type?: string;
+        mediaId?: string;
+        mediaType?: 'image' | 'video';
+      } | null;
+      const sourceWin = event.source as Window | null;
+
       if (data?.type === 'REQUEST_STATE' && payloadRef.current) {
-        const sourceWin = event.source as Window | null;
         try {
           sourceWin?.postMessage(payloadRef.current, event.origin);
         } catch {
           // Ignorar
         }
         transport.publishState(payloadRef.current);
+        const activeBg =
+          payloadRef.current.displayMode === 'logo'
+            ? payloadRef.current.logoBackground
+            : payloadRef.current.background;
+        if (activeBg?.mediaId && (activeBg.type === 'image' || activeBg.type === 'video')) {
+          void pushMediaDataToProjector(activeBg.mediaId, activeBg.type, sourceWin);
+        }
+      } else if (data?.type === 'REQUEST_MEDIA' && data.mediaId && data.mediaType) {
+        void pushMediaDataToProjector(data.mediaId, data.mediaType, sourceWin);
       }
     };
 
@@ -415,7 +530,7 @@ function OperatorConsole() {
       transport.destroy();
       transportRef.current = null;
     };
-  }, []);
+  }, [pushMediaDataToProjector]);
 
   // Mantener liveState sincronizado automáticamente si cambian settings, ticker, countdown,
   // fondo o texto de la presentación activa desde el editor o gestor de fondos
@@ -1441,6 +1556,7 @@ function OperatorConsole() {
       type: 'image',
       value: '',
       mediaId: asset.mediaId,
+      thumbnail: asset.thumbnailDataUrl,
       scrimOpacity: 0,
       isCustom: true,
     };
@@ -1479,6 +1595,7 @@ function OperatorConsole() {
       type: 'image',
       value: '',
       mediaId: asset.mediaId,
+      thumbnail: asset.thumbnailDataUrl,
       scrimOpacity: 0.42,
       isCustom: true,
     };
@@ -1489,7 +1606,16 @@ function OperatorConsole() {
         p.id === prev.live.activePresentationId ? { ...p, defaultBackground: bg } : p
       ),
     }));
-    showToast(`Fondo actualizado: ${asset.name}`);
+    // Si hay un slide o fondo proyectándose, aplicar y difundir de inmediato el nuevo fondo
+    const current = payloadRef.current;
+    commitLiveState({
+      ...current,
+      background: bg,
+      backgroundUrl: bg.thumbnail || '',
+      mediaKind: current.mediaKind === 'pdf' || current.mediaKind === 'video' ? 'slide' : current.mediaKind,
+      timestamp: Date.now(),
+    });
+    showToast(`Fondo actualizado en vivo: ${asset.name}`);
   };
 
   const handleProjectVideo = (asset: MediaAsset) => {
@@ -1775,7 +1901,7 @@ function OperatorConsole() {
     datasetsHydrated && !hasAnyDatasetLoaded && !dismissedWelcomeBanner;
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-[#0A192F] text-slate-100 overflow-hidden">
+    <div className="h-screen w-screen flex flex-col tfv-shell-bg text-[#f5f6f8] overflow-hidden">
       <Header
         activeTab={activeTab}
         onTabChange={setActiveTab}
@@ -1810,7 +1936,7 @@ function OperatorConsole() {
       />
 
       {/* Navegación compacta para pantallas móviles/tablets */}
-      <div className="md:hidden shrink-0 grid grid-cols-6 border-b border-white/10 bg-[#071222]">
+      <div className="md:hidden shrink-0 grid grid-cols-6 border-b border-[rgba(245,246,248,0.08)] bg-[#0c0d11]">
         {MOBILE_TABS.map((tab) => {
           const active = activeTab === tab.id;
           return (
@@ -1818,10 +1944,10 @@ function OperatorConsole() {
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`py-2.5 text-[10px] font-medium cursor-pointer transition-colors whitespace-nowrap ${
+              className={`py-2.5 font-[family-name:var(--font-mono)] text-[9px] uppercase tracking-[0.08em] cursor-pointer transition-colors whitespace-nowrap ${
                 active
-                  ? 'text-[#F3D06B] border-b-2 border-[#D4AF37]'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'text-[#d4af37] border-b-2 border-[#d4af37]'
+                  : 'text-[#828795] hover:text-[#f5f6f8]'
               }`}
             >
               {tab.label}
@@ -1832,18 +1958,18 @@ function OperatorConsole() {
 
       {/* Aviso inicial cuando aún no hay archivos JSON cargados */}
       {showFirstRunBanner && (
-        <div className="shrink-0 px-5 py-2.5 bg-[#112240] border-b border-[#D4AF37]/45 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-2.5 text-slate-100 min-w-0">
-            <Database className="w-4 h-4 text-[#F3D06B] shrink-0" />
+        <div className="shrink-0 px-6 py-2.5 bg-[#13151b] border-b border-[#d4af37]/40 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2.5 text-[#f5f6f8] min-w-0 font-[family-name:var(--font-mono)] text-[11px]">
+            <Database className="w-4 h-4 text-[#d4af37] shrink-0" />
             <span>
-              Aún no has cargado tus archivos <span className="font-[family-name:var(--font-mono)] text-[#F3D06B]">.json</span> de Biblia RV1960 ni Cancioneros. Impórtalos desde Datos / JSON para empezar.
+              Aún no has cargado tus archivos <span className="text-[#d4af37]">.json</span> de Biblia RV1960 ni Cancioneros. Impórtalos desde Datos / JSON para empezar.
             </span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setDataManagerOpen(true)}
-              className="px-3 py-1.5 font-semibold text-[#0A192F] bg-[#D4AF37] hover:bg-[#F3D06B] rounded-md cursor-pointer whitespace-nowrap"
+              className="px-3.5 py-1.5 font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.12em] font-bold text-[#0c0d11] bg-[#d4af37] hover:bg-[#e5c458] rounded-[2px] cursor-pointer whitespace-nowrap"
             >
               Importar JSON
             </button>
@@ -1852,14 +1978,14 @@ function OperatorConsole() {
               onClick={() => {
                 void handleLoadQuickSample();
               }}
-              className="px-3 py-1.5 font-medium text-[#F3D06B] bg-[#0A192F] hover:bg-[#1A3158] border border-[#D4AF37]/35 rounded-md cursor-pointer whitespace-nowrap"
+              className="px-3.5 py-1.5 font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.12em] text-[#d4af37] bg-[#191c24] hover:bg-[#d4af37]/15 border border-[#d4af37]/35 rounded-[2px] cursor-pointer whitespace-nowrap"
             >
               Cargar muestra rápida
             </button>
             <button
               type="button"
               onClick={() => setDismissedWelcomeBanner(true)}
-              className="p-1 text-slate-400 hover:text-white cursor-pointer"
+              className="p-1 text-[#828795] hover:text-[#f5f6f8] cursor-pointer"
               aria-label="Ocultar aviso inicial"
             >
               <X className="w-4 h-4" />
@@ -1870,8 +1996,8 @@ function OperatorConsole() {
 
       {/* Aviso discreto si el navegador bloqueó el popup de la segunda ventana */}
       {popupNotice && (
-        <div className="shrink-0 px-5 py-2.5 bg-[#112240] border-b border-[#D4AF37]/50 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <p className="text-slate-100">
+        <div className="shrink-0 px-6 py-2.5 bg-[#13151b] border-b border-[#d4af37]/45 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <p className="text-[#f5f6f8] font-[family-name:var(--font-mono)] text-[11px]">
             El navegador bloqueó la ventana emergente de proyección. Ábrela manualmente en una pestaña nueva o usa la vista limpia en pantalla completa.
           </p>
           <div className="flex items-center gap-2">
@@ -1879,7 +2005,7 @@ function OperatorConsole() {
               href={popupNotice}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 font-semibold text-[#071222] bg-[#D4AF37] hover:bg-[#F3D06B] rounded-md"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.12em] font-bold text-[#0c0d11] bg-[#d4af37] hover:bg-[#e5c458] rounded-[2px]"
             >
               <ExternalLink className="w-3.5 h-3.5" />
               <span>Abrir pestaña</span>
@@ -1890,15 +2016,15 @@ function OperatorConsole() {
                 setPopupNotice(null);
                 setInlineProjectionOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 font-medium text-white bg-[#0A192F] hover:bg-[#1A3158] border border-white/15 rounded-md cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.12em] text-[#f5f6f8] bg-[#191c24] hover:border-[#d4af37]/60 border border-[rgba(245,246,248,0.08)] rounded-[2px] cursor-pointer"
             >
-              <Maximize2 className="w-3.5 h-3.5 text-[#F3D06B]" />
+              <Maximize2 className="w-3.5 h-3.5 text-[#d4af37]" />
               <span>Pantalla completa aquí</span>
             </button>
             <button
               type="button"
               onClick={() => setPopupNotice(null)}
-              className="p-1 text-slate-400 hover:text-white cursor-pointer"
+              className="p-1 text-[#828795] hover:text-[#f5f6f8] cursor-pointer"
               aria-label="Cerrar aviso"
             >
               <X className="w-4 h-4" />
@@ -1909,12 +2035,12 @@ function OperatorConsole() {
 
       {/* Aviso de cuota llena en localStorage si aplica */}
       {quotaWarning && (
-        <div className="shrink-0 px-5 py-2 bg-amber-950/80 border-b border-amber-500/40 text-xs text-amber-100 flex items-center justify-between gap-3">
+        <div className="shrink-0 px-6 py-2 bg-amber-950/75 border-b border-amber-500/40 font-[family-name:var(--font-mono)] text-[11px] text-amber-100 flex items-center justify-between gap-3">
           <span>{quotaWarning}</span>
           <button
             type="button"
             onClick={handleExportBackup}
-            className="font-semibold text-[#F3D06B] underline whitespace-nowrap cursor-pointer"
+            className="font-semibold text-[#d4af37] underline whitespace-nowrap cursor-pointer"
           >
             Exportar JSON
           </button>
@@ -2127,11 +2253,11 @@ function OperatorConsole() {
 
       {/* Barra compacta de audio persistente mientras hay una pista cargada */}
       {audioState.mediaId && (
-        <div className="shrink-0 h-11 px-4 bg-[#071222] border-t border-[#D4AF37]/35 flex items-center gap-3 text-xs">
+        <div className="shrink-0 h-11 px-5 bg-[#0c0d11] border-t border-[#d4af37]/30 flex items-center gap-3 text-xs">
           <button
             type="button"
             onClick={() => handleUpdateAudioState({ isPlaying: !audioState.isPlaying })}
-            className="p-1.5 rounded-md bg-[#D4AF37] hover:bg-[#F3D06B] text-[#0A192F] cursor-pointer shrink-0"
+            className="p-1.5 rounded-[2px] bg-[#d4af37] hover:bg-[#e5c458] text-[#0c0d11] cursor-pointer shrink-0"
             aria-label={audioState.isPlaying ? 'Pausar audio' : 'Reproducir audio'}
           >
             {audioState.isPlaying ? (
@@ -2140,7 +2266,7 @@ function OperatorConsole() {
               <Play className="w-3.5 h-3.5" />
             )}
           </button>
-          <span className="font-medium text-slate-100 truncate max-w-[180px] sm:max-w-[260px]">
+          <span className="font-[family-name:var(--font-mono)] text-[11px] text-[#f5f6f8] truncate max-w-[180px] sm:max-w-[260px]">
             {audioState.name}
           </span>
           <input
@@ -2150,22 +2276,22 @@ function OperatorConsole() {
             step={0.1}
             value={audioState.currentTime}
             onChange={(e) => handleSeekAudio(Number(e.target.value))}
-            className="flex-1 accent-[#D4AF37] cursor-pointer max-w-md"
+            className="flex-1 accent-[#d4af37] cursor-pointer max-w-md"
           />
-          <span className="hidden sm:inline font-[family-name:var(--font-mono)] text-[10px] text-slate-400 tabular-nums shrink-0">
+          <span className="hidden sm:inline font-[family-name:var(--font-mono)] text-[10px] text-[#828795] tabular-nums shrink-0">
             {formatTimeMMSS(audioState.currentTime)} / {formatTimeMMSS(audioState.duration)}
           </span>
           <button
             type="button"
             onClick={handleToggleMuteAll}
-            className="p-1.5 text-slate-200 hover:text-[#F3D06B] cursor-pointer shrink-0"
+            className="p-1.5 text-[#f5f6f8] hover:text-[#d4af37] cursor-pointer shrink-0"
             title="Silenciar todo (M)"
             aria-label="Silenciar todo"
           >
             {allMuted || audioState.isMuted ? (
               <VolumeX className="w-4 h-4 text-red-400" />
             ) : (
-              <Volume2 className="w-4 h-4 text-[#F3D06B]" />
+              <Volume2 className="w-4 h-4 text-[#d4af37]" />
             )}
           </button>
           <button
@@ -2173,7 +2299,7 @@ function OperatorConsole() {
             onClick={() =>
               setAudioState((prev) => ({ ...prev, mediaId: null, name: '', isPlaying: false, currentTime: 0 }))
             }
-            className="p-1 text-slate-400 hover:text-white cursor-pointer shrink-0"
+            className="p-1 text-[#828795] hover:text-[#f5f6f8] cursor-pointer shrink-0"
             title="Cerrar pista de audio"
             aria-label="Cerrar audio"
           >
@@ -2181,6 +2307,37 @@ function OperatorConsole() {
           </button>
         </div>
       )}
+
+      {/* Barra inferior de estado (estilo Variation 3) */}
+      <footer className="hidden sm:flex shrink-0 h-[34px] px-5 lg:px-8 bg-[#090a0d] border-t border-[rgba(245,246,248,0.08)] items-center justify-between font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.12em] text-[#828795]">
+        <div className="flex items-center gap-5 min-w-0 truncate">
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+            <span className="inline-block w-[7px] h-[7px] rounded-full bg-[#d4af37]" />
+            <span>
+              {liveState.displayMode === 'black'
+                ? 'Pantalla en negro'
+                : liveState.displayMode === 'logo'
+                  ? 'Modo logo activo'
+                  : liveState.displayMode === 'clear-text'
+                    ? 'Solo fondo activo'
+                    : 'Proyección activa'}
+            </span>
+          </span>
+          <span className="hidden md:inline truncate">
+            {liveState.reference
+              ? `En vivo: ${liveState.reference}`
+              : 'Modo: lectura continua'}
+          </span>
+        </div>
+        <div className="flex items-center gap-5 shrink-0">
+          <span className="hidden lg:inline">
+            {bible
+              ? `Base ${bible.abbreviation || bible.version} (${bible.books.length} libros)`
+              : 'Sin base bíblica'}
+          </span>
+          <span>Tabernáculo Fe Viva</span>
+        </div>
+      </footer>
 
       {/* Gestor de datos / Importar JSON (Biblia RV1960, Cancioneros y Respaldo Completo) */}
       {dataManagerOpen && (
@@ -2227,7 +2384,7 @@ function OperatorConsole() {
       {toast && (
         <div
           role="status"
-          className="fixed bottom-5 right-5 z-50 px-4 py-2.5 text-xs font-medium text-white bg-[#071222]/95 border border-[#D4AF37]/55 rounded-lg shadow-xl"
+          className="fixed bottom-11 right-6 z-50 px-4 py-2.5 font-[family-name:var(--font-mono)] text-[11px] uppercase tracking-[0.08em] text-[#f5f6f8] bg-[#13151b]/95 border border-[#d4af37]/60 rounded-[2px] shadow-xl"
         >
           {toast}
         </div>

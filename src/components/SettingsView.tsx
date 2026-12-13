@@ -46,21 +46,21 @@ export function SettingsView({
   };
 
   return (
-    <div className="flex-1 overflow-y-auto p-6 bg-[#0A192F]">
+    <div className="flex-1 overflow-y-auto p-6 bg-[#0c0d11]">
       <div className="max-w-3xl mx-auto space-y-8">
         <div>
-          <h1 className="text-xl font-semibold text-white">Configuración y Respaldo</h1>
-          <p className="mt-1 text-sm text-[#8BA0C2]">
+          <h1 className="font-[family-name:var(--font-display)] text-2xl font-semibold tracking-[0.06em] text-[#f5f6f8]">Configuración y Respaldo</h1>
+          <p className="mt-1 text-sm text-[#828795]">
             Personaliza el logo del águila, la tipografía por defecto y gestiona copias de seguridad en JSON.
           </p>
         </div>
 
         {/* Sección: Identidad y Logo del Águila */}
-        <section className="p-5 bg-[#112240] border border-white/10 rounded-xl space-y-5">
-          <h2 className="text-sm font-semibold text-[#F3D06B]">Logo del Águila y Marca</h2>
+        <section className="p-5 bg-[#13151b] border border-[rgba(245,246,248,0.08)] rounded-[2px] space-y-5">
+          <h2 className="font-[family-name:var(--font-mono)] text-[11px] uppercase tracking-[0.16em] font-semibold text-[#d4af37]">Logo del Águila y Marca</h2>
 
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5">
-            <div className="w-24 h-24 rounded-full overflow-hidden border-2 border-[#D4AF37]/60 bg-[#0A192F] shrink-0">
+            <div className="w-24 h-24 rounded-full overflow-hidden border-2 border-[#d4af37]/60 bg-[#0c0d11] shrink-0">
               <img
                 src={settings.logoUrl || DEFAULT_EAGLE_LOGO_URL}
                 alt={`Logo ${settings.churchName}`}
@@ -70,14 +70,14 @@ export function SettingsView({
             </div>
 
             <div className="space-y-3 flex-1">
-              <p className="text-xs text-slate-300 leading-relaxed">
+              <p className="text-xs text-[#c8ccd6] leading-relaxed">
                 Sube el archivo local del logo oficial de la iglesia (PNG, JPG o SVG). Se mostrará en el encabezado y en el modo «Logo / Fondo» de la proyección.
               </p>
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => logoInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#071222] bg-[#D4AF37] hover:bg-[#F3D06B] rounded-lg cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#090a0d] bg-[#d4af37] hover:bg-[#e5c458] rounded-[2px] cursor-pointer"
                 >
                   <Upload className="w-3.5 h-3.5" />
                   <span>Cargar logo local</span>
@@ -85,16 +85,16 @@ export function SettingsView({
                 <button
                   type="button"
                   onClick={onOpenLogoBgPicker}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-100 bg-[#0A192F] hover:bg-[#1A3158] border border-white/15 rounded-lg cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#f5f6f8] bg-[#0c0d11] hover:bg-[#191c24] border border-[rgba(245,246,248,0.12)] rounded-[2px] cursor-pointer"
                 >
-                  <ImageIcon className="w-3.5 h-3.5 text-[#F3D06B]" />
+                  <ImageIcon className="w-3.5 h-3.5 text-[#d4af37]" />
                   <span>Fondo de logo: {logoBackground.name}</span>
                 </button>
                 {settings.isCustomLogo && (
                   <button
                     type="button"
                     onClick={onResetLogo}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs text-slate-300 hover:text-white cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs text-[#c8ccd6] hover:text-white cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>Restaurar águila inicial</span>
@@ -115,21 +115,21 @@ export function SettingsView({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-white/10">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-[rgba(245,246,248,0.08)]">
             <label className="block">
-              <span className="block text-xs font-medium text-slate-300 mb-1.5">
+              <span className="block text-xs font-medium text-[#c8ccd6] mb-1.5">
                 Nombre mostrado en modo Logo
               </span>
               <input
                 type="text"
                 value={settings.churchName}
                 onChange={(e) => onUpdateSettings({ churchName: e.target.value })}
-                className="w-full px-3 py-2 text-sm text-white bg-[#0A192F] border border-white/15 rounded-lg focus:border-[#D4AF37] focus:outline-none"
+                className="w-full px-3 py-2 text-sm text-white bg-[#0c0d11] border border-[rgba(245,246,248,0.12)] rounded-[2px] focus:border-[#d4af37] focus:outline-none"
               />
             </label>
 
             <label className="block">
-              <span className="block text-xs font-medium text-slate-300 mb-1.5">
+              <span className="block text-xs font-medium text-[#c8ccd6] mb-1.5">
                 Tipografía por defecto
               </span>
               <select
@@ -139,7 +139,7 @@ export function SettingsView({
                     defaultFontFamily: e.target.value as FontFamilyOption,
                   })
                 }
-                className="w-full px-3 py-2 text-sm text-white bg-[#0A192F] border border-white/15 rounded-lg focus:border-[#D4AF37] focus:outline-none cursor-pointer"
+                className="w-full px-3 py-2 text-sm text-white bg-[#0c0d11] border border-[rgba(245,246,248,0.12)] rounded-[2px] focus:border-[#d4af37] focus:outline-none cursor-pointer"
               >
                 <option value="sans">Moderna legible (Plus Jakarta)</option>
                 <option value="display">Solemne serif (Cinzel)</option>
@@ -147,19 +147,19 @@ export function SettingsView({
             </label>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-white/10 items-center">
-            <label className="inline-flex items-center gap-2.5 text-xs text-slate-200 cursor-pointer select-none">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-[rgba(245,246,248,0.08)] items-center">
+            <label className="inline-flex items-center gap-2.5 text-xs text-[#e6e8ed] cursor-pointer select-none">
               <input
                 type="checkbox"
                 checked={settings.fadeEnabled ?? true}
                 onChange={(e) => onUpdateSettings({ fadeEnabled: e.target.checked })}
-                className="accent-[#D4AF37] rounded cursor-pointer"
+                className="accent-[#d4af37] rounded cursor-pointer"
               />
               <span>Transición suave (fade) al cambiar diapositiva o fondo</span>
             </label>
 
             <label className="block">
-              <span className="block text-xs font-medium text-slate-300 mb-1.5">
+              <span className="block text-xs font-medium text-[#c8ccd6] mb-1.5">
                 Duración del fade
               </span>
               <select
@@ -168,7 +168,7 @@ export function SettingsView({
                 onChange={(e) =>
                   onUpdateSettings({ fadeDurationMs: Number(e.target.value) })
                 }
-                className="w-full px-3 py-2 text-sm text-white bg-[#0A192F] border border-white/15 rounded-lg focus:border-[#D4AF37] focus:outline-none cursor-pointer disabled:opacity-40"
+                className="w-full px-3 py-2 text-sm text-white bg-[#0c0d11] border border-[rgba(245,246,248,0.12)] rounded-[2px] focus:border-[#d4af37] focus:outline-none cursor-pointer disabled:opacity-40"
               >
                 <option value={150}>Rápida (150 ms)</option>
                 <option value={320}>Suave (320 ms)</option>
@@ -180,11 +180,11 @@ export function SettingsView({
         </section>
 
         {/* Sección: Persistencia y Respaldo JSON */}
-        <section className="p-5 bg-[#112240] border border-white/10 rounded-xl space-y-4">
-          <h2 className="text-sm font-semibold text-[#F3D06B]">
+        <section className="p-5 bg-[#13151b] border border-[rgba(245,246,248,0.08)] rounded-[2px] space-y-4">
+          <h2 className="text-sm font-semibold text-[#d4af37]">
             Persistencia Local y Respaldo JSON
           </h2>
-          <p className="text-xs text-slate-300 leading-relaxed">
+          <p className="text-xs text-[#c8ccd6] leading-relaxed">
             Toda tu librería, avisos, cuenta regresiva y configuraciones se guardan automáticamente en este navegador mediante localStorage. Exporta un archivo JSON para respaldar o trasladar tu servicio a otra computadora.
           </p>
 
@@ -192,7 +192,7 @@ export function SettingsView({
             <button
               type="button"
               onClick={onExportBackup}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-[#071222] bg-[#D4AF37] hover:bg-[#F3D06B] rounded-lg cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-[#090a0d] bg-[#d4af37] hover:bg-[#e5c458] rounded-[2px] cursor-pointer"
             >
               <Download className="w-4 h-4" />
               <span>Exportar backup JSON</span>
@@ -201,9 +201,9 @@ export function SettingsView({
             <button
               type="button"
               onClick={() => backupInputRef.current?.click()}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-medium text-slate-100 bg-[#0A192F] hover:bg-[#1A3158] border border-white/15 rounded-lg cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-medium text-[#f5f6f8] bg-[#0c0d11] hover:bg-[#191c24] border border-[rgba(245,246,248,0.12)] rounded-[2px] cursor-pointer"
             >
-              <Upload className="w-4 h-4 text-[#F3D06B]" />
+              <Upload className="w-4 h-4 text-[#d4af37]" />
               <span>Importar backup JSON</span>
             </button>
             <input
@@ -217,7 +217,7 @@ export function SettingsView({
 
           {backupNotice && (
             <div
-              className={`px-3.5 py-2.5 rounded-lg text-xs border ${
+              className={`px-3.5 py-2.5 rounded-[2px] text-xs border ${
                 backupNotice.type === 'success'
                   ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-200'
                   : 'bg-red-950/50 border-red-500/40 text-red-200'
@@ -227,8 +227,8 @@ export function SettingsView({
             </div>
           )}
 
-          <div className="pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-3">
-            <span className="text-xs text-[#8BA0C2]">
+          <div className="pt-4 border-t border-[rgba(245,246,248,0.08)] flex flex-wrap items-center justify-between gap-3">
+            <span className="text-xs text-[#828795]">
               ¿Necesitas reiniciar la librería a los cantos de ejemplo?
             </span>
             {!confirmReset ? (
@@ -245,7 +245,7 @@ export function SettingsView({
                 <button
                   type="button"
                   onClick={() => setConfirmReset(false)}
-                  className="px-2.5 py-1 text-xs text-slate-300 hover:text-white cursor-pointer"
+                  className="px-2.5 py-1 text-xs text-[#c8ccd6] hover:text-white cursor-pointer"
                 >
                   Cancelar
                 </button>
@@ -259,7 +259,7 @@ export function SettingsView({
                       text: 'Datos iniciales restaurados correctamente.',
                     });
                   }}
-                  className="px-3 py-1 text-xs font-semibold text-white bg-red-600 hover:bg-red-500 rounded-md cursor-pointer"
+                  className="px-3 py-1 text-xs font-semibold text-white bg-red-600 hover:bg-red-500 rounded-[2px] cursor-pointer"
                 >
                   Confirmar
                 </button>
@@ -269,8 +269,8 @@ export function SettingsView({
         </section>
 
         {/* Sección: Atajos de teclado */}
-        <section className="p-5 bg-[#112240] border border-white/10 rounded-xl space-y-3">
-          <h2 className="text-sm font-semibold text-[#F3D06B]">Atajos de Teclado en Vivo</h2>
+        <section className="p-5 bg-[#13151b] border border-[rgba(245,246,248,0.08)] rounded-[2px] space-y-3">
+          <h2 className="font-[family-name:var(--font-mono)] text-[11px] uppercase tracking-[0.16em] font-semibold text-[#d4af37]">Atajos de Teclado en Vivo</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-2.5 gap-x-6 text-xs">
             {[
               ['→ / ↓ / Espacio', 'Siguiente estrofa o versículo'],
@@ -284,10 +284,10 @@ export function SettingsView({
             ].map(([keyLabel, desc]) => (
               <div
                 key={keyLabel}
-                className="flex items-center justify-between gap-3 py-1.5 border-b border-white/[0.06]"
+                className="flex items-center justify-between gap-3 py-1.5 border-b border-[rgba(245,246,248,0.08)]"
               >
-                <span className="text-slate-200">{desc}</span>
-                <kbd className="px-2 py-0.5 text-[11px] font-[family-name:var(--font-mono)] text-[#F3D06B] bg-[#071222] border border-white/15 rounded shrink-0">
+                <span className="text-[#e6e8ed]">{desc}</span>
+                <kbd className="px-2 py-0.5 text-[11px] font-[family-name:var(--font-mono)] text-[#d4af37] bg-[#090a0d] border border-[rgba(245,246,248,0.12)] rounded shrink-0">
                   {keyLabel}
                 </kbd>
               </div>

@@ -113,22 +113,22 @@ export function SongbooksView({
   // Estado vacío claro cuando no se ha importado un JSON de cancioneros
   if (!songbooks || songbooks.cancioneros.length === 0) {
     return (
-      <div className="flex-1 flex items-center justify-center p-8 bg-[#0A192F]">
-        <div className="max-w-lg w-full p-8 rounded-2xl bg-[#112240] border border-[#D4AF37]/30 text-center space-y-5">
-          <div className="w-14 h-14 mx-auto rounded-full bg-[#0A192F] border border-[#D4AF37]/40 flex items-center justify-center">
-            <Music className="w-7 h-7 text-[#F3D06B]" />
+      <div className="flex-1 flex items-center justify-center p-8 bg-[#0c0d11]">
+        <div className="max-w-lg w-full p-8 rounded-[2px] bg-[#13151b] border border-[#d4af37]/30 text-center space-y-5">
+          <div className="w-14 h-14 mx-auto rounded-full bg-[#0c0d11] border border-[#d4af37]/40 flex items-center justify-center">
+            <Music className="w-7 h-7 text-[#d4af37]" />
           </div>
           <div className="space-y-2">
-            <h2 className="text-lg font-semibold text-white">No hay cancioneros cargados</h2>
-            <p className="text-sm text-slate-300 leading-relaxed">
-              Importa tu archivo <span className="font-[family-name:var(--font-mono)] text-[#F3D06B]">.json</span> de cancioneros desde el gestor de datos para buscar por número o título y proyectar estrofa a estrofa.
+            <h2 className="font-[family-name:var(--font-display)] text-xl font-semibold tracking-[0.06em] text-[#f5f6f8]">No hay cancioneros cargados</h2>
+            <p className="text-sm text-[#c8ccd6] leading-relaxed">
+              Importa tu archivo <span className="font-[family-name:var(--font-mono)] text-[#d4af37]">.json</span> de cancioneros desde el gestor de datos para buscar por número o título y proyectar estrofa a estrofa.
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
             <button
               type="button"
               onClick={onOpenDataManager}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-[#0A192F] bg-[#D4AF37] hover:bg-[#F3D06B] rounded-lg cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-[#0c0d11] bg-[#d4af37] hover:bg-[#e5c458] rounded-[2px] cursor-pointer whitespace-nowrap"
             >
               <Upload className="w-4 h-4" />
               <span>Importar Cancioneros (.json)</span>
@@ -138,7 +138,7 @@ export function SongbooksView({
               onClick={() => {
                 void onLoadQuickSample();
               }}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-medium text-[#F3D06B] bg-[#0A192F] hover:bg-[#1A3158] border border-[#D4AF37]/40 rounded-lg cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-medium text-[#d4af37] bg-[#0c0d11] hover:bg-[#191c24] border border-[#d4af37]/40 rounded-[2px] cursor-pointer whitespace-nowrap"
             >
               <span>Cargar muestra rápida</span>
             </button>
@@ -265,16 +265,16 @@ export function SongbooksView({
   };
 
   return (
-    <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden bg-[#0A192F]">
+    <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden bg-[#0c0d11]">
       {/* Columna izquierda: Selector de cancionero y lista buscable */}
-      <aside className="w-full lg:w-[320px] shrink-0 flex flex-col bg-[#112240]/80 border-r border-white/10 overflow-hidden">
-        <div className="p-4 border-b border-white/10 space-y-3 shrink-0">
+      <aside className="w-full lg:w-[320px] shrink-0 flex flex-col bg-[#13151b]/80 border-r border-[rgba(245,246,248,0.08)] overflow-hidden">
+        <div className="p-4 border-b border-[rgba(245,246,248,0.08)] space-y-3 shrink-0">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-white">Cancioneros</h2>
+            <h2 className="font-[family-name:var(--font-display)] text-lg font-semibold tracking-[0.05em] text-[#f5f6f8]">Cancioneros</h2>
             <button
               type="button"
               onClick={onOpenDataManager}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium text-[#F3D06B] bg-[#0A192F] hover:bg-[#1A3158] border border-[#D4AF37]/35 rounded-md cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium text-[#d4af37] bg-[#0c0d11] hover:bg-[#191c24] border border-[#d4af37]/35 rounded-[2px] cursor-pointer whitespace-nowrap"
             >
               <Database className="w-3 h-3" />
               <span>Cambiar JSON</span>
@@ -282,7 +282,7 @@ export function SongbooksView({
           </div>
 
           <label className="block">
-            <span className="block text-[10px] text-slate-400 mb-1">Cancionero activo</span>
+            <span className="block text-[10px] text-[#828795] mb-1">Cancionero activo</span>
             <select
               value={activeSongbook?.id ?? ''}
               onChange={(e) => {
@@ -292,7 +292,7 @@ export function SongbooksView({
                 setActiveStanzaIndex(0);
                 setSearchQuery('');
               }}
-              className="w-full px-3 py-2 text-xs text-white bg-[#0A192F] border border-white/15 rounded-lg cursor-pointer focus:border-[#D4AF37] focus:outline-none"
+              className="w-full px-3 py-2 text-xs text-white bg-[#0c0d11] border border-[rgba(245,246,248,0.12)] rounded-[2px] cursor-pointer focus:border-[#d4af37] focus:outline-none"
             >
               {songbooks.cancioneros.map((book) => (
                 <option key={book.id} value={book.id}>
@@ -303,31 +303,31 @@ export function SongbooksView({
           </label>
 
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-[#828795] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Buscar por número o título..."
-              className="w-full pl-8 pr-3 py-2 text-xs text-white placeholder:text-slate-400 bg-[#0A192F] border border-white/15 rounded-lg focus:border-[#D4AF37] focus:outline-none"
+              className="w-full pl-8 pr-3 py-2 text-xs text-white placeholder:text-[#828795] bg-[#0c0d11] border border-[rgba(245,246,248,0.12)] rounded-[2px] focus:border-[#d4af37] focus:outline-none"
             />
           </div>
 
-          <div className="text-[11px] text-slate-400 tabular-nums">
+          <div className="text-[11px] text-[#828795] tabular-nums">
             {filteredSongs.length} {filteredSongs.length === 1 ? 'canción' : 'canciones'}
             {songbooks.iglesia ? ` · ${songbooks.iglesia}` : ''}
           </div>
         </div>
 
         {/* Lista de canciones */}
-        <div className="flex-1 overflow-y-auto divide-y divide-white/[0.06]">
+        <div className="flex-1 overflow-y-auto divide-y divide-[rgba(245,246,248,0.08)]">
           {filteredSongs.length === 0 ? (
             <div className="p-6 text-center space-y-2">
-              <p className="text-xs text-slate-300">No se encontraron canciones.</p>
+              <p className="text-xs text-[#c8ccd6]">No se encontraron canciones.</p>
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="text-xs text-[#F3D06B] hover:underline cursor-pointer"
+                className="text-xs text-[#d4af37] hover:underline cursor-pointer"
               >
                 Limpiar búsqueda
               </button>
@@ -342,22 +342,22 @@ export function SongbooksView({
                   type="button"
                   onClick={() => handleSelectSong(song)}
                   className={`w-full px-4 py-3 text-left transition-colors cursor-pointer ${
-                    isSelected ? 'bg-[#1A3158]' : 'hover:bg-[#112240]'
+                    isSelected ? 'bg-[#191c24]' : 'hover:bg-[#13151b]'
                   }`}
                 >
                   <div className="flex items-baseline gap-2 min-w-0">
-                    <span className="font-[family-name:var(--font-mono)] text-xs font-semibold text-[#F3D06B] tabular-nums shrink-0">
+                    <span className="font-[family-name:var(--font-mono)] text-xs font-semibold text-[#d4af37] tabular-nums shrink-0">
                       #{song.numero}
                     </span>
                     <span
                       className={`text-sm font-medium truncate ${
-                        isSelected ? 'text-white' : 'text-slate-200'
+                        isSelected ? 'text-white' : 'text-[#e6e8ed]'
                       }`}
                     >
                       {song.titulo}
                     </span>
                   </div>
-                  <div className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-400 tabular-nums">
+                  <div className="mt-1 flex items-center gap-1.5 text-[11px] text-[#828795] tabular-nums">
                     {song.autor && (
                       <>
                         <span className="truncate">{song.autor}</span>
@@ -380,22 +380,22 @@ export function SongbooksView({
       {/* Panel derecho: Vista y control estrofa a estrofa */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {!activeSong ? (
-          <div className="flex-1 flex items-center justify-center p-8 text-sm text-slate-400">
+          <div className="flex-1 flex items-center justify-center p-8 text-sm text-[#828795]">
             Selecciona una canción de la lista.
           </div>
         ) : (
           <>
             {/* Encabezado de la canción activa */}
-            <div className="p-5 border-b border-white/10 space-y-3 shrink-0">
+            <div className="p-5 border-b border-[rgba(245,246,248,0.08)] space-y-3 shrink-0">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <h1 className="text-lg sm:text-xl font-semibold text-white">
-                    <span className="font-[family-name:var(--font-mono)] text-[#F3D06B] mr-2 tabular-nums">
+                  <h1 className="font-[family-name:var(--font-display)] text-xl sm:text-2xl font-semibold tracking-[0.05em] text-[#f5f6f8]">
+                    <span className="font-[family-name:var(--font-mono)] text-[#d4af37] mr-2 tabular-nums">
                       #{activeSong.numero}
                     </span>
                     {activeSong.titulo}
                   </h1>
-                  <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-400 tabular-nums">
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#828795] tabular-nums">
                     {activeSongbook && <span>{activeSongbook.nombre}</span>}
                     {activeSong.autor && (
                       <>
@@ -423,7 +423,7 @@ export function SongbooksView({
                           activeSong.autor
                         )
                       }
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0A192F] bg-[#D4AF37] hover:bg-[#F3D06B] rounded-lg cursor-pointer whitespace-nowrap shadow-sm"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0c0d11] bg-[#d4af37] hover:bg-[#e5c458] rounded-[2px] cursor-pointer whitespace-nowrap shadow-sm"
                     >
                       <Play className="w-3.5 h-3.5" />
                       <span>Proyectar Estrofa en Vivo</span>
@@ -438,39 +438,39 @@ export function SongbooksView({
                         activeSong.autor
                       )
                     }
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-100 bg-[#112240] hover:bg-[#1A3158] border border-white/15 rounded-lg cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#f5f6f8] bg-[#13151b] hover:bg-[#191c24] border border-[rgba(245,246,248,0.12)] rounded-[2px] cursor-pointer whitespace-nowrap"
                   >
-                    <Play className="w-3.5 h-3.5 text-[#F3D06B]" />
+                    <Play className="w-3.5 h-3.5 text-[#d4af37]" />
                     <span>Proyectar título</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => handleAddSongToRundown(activeSong)}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-100 bg-[#112240] hover:bg-[#1A3158] border border-white/15 rounded-lg cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#f5f6f8] bg-[#13151b] hover:bg-[#191c24] border border-[rgba(245,246,248,0.12)] rounded-[2px] cursor-pointer whitespace-nowrap"
                   >
-                    <ListPlus className="w-3.5 h-3.5 text-[#F3D06B]" />
+                    <ListPlus className="w-3.5 h-3.5 text-[#d4af37]" />
                     <span>Agregar a cola</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => handleSaveSong(activeSong, false)}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-100 bg-[#112240] hover:bg-[#1A3158] border border-white/15 rounded-lg cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#f5f6f8] bg-[#13151b] hover:bg-[#191c24] border border-[rgba(245,246,248,0.12)] rounded-[2px] cursor-pointer whitespace-nowrap"
                   >
-                    <Plus className="w-3.5 h-3.5 text-[#F3D06B]" />
+                    <Plus className="w-3.5 h-3.5 text-[#d4af37]" />
                     <span>Librería</span>
                   </button>
                 </div>
               </div>
 
               {/* Controles de navegación estrofa a estrofa */}
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/10">
-                <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[rgba(245,246,248,0.08)]">
+                <label className="inline-flex items-center gap-2 text-xs text-[#c8ccd6] cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={projectOnStep}
                     disabled={!hasStanzas}
                     onChange={(e) => setProjectOnStep(e.target.checked)}
-                    className="accent-[#D4AF37] rounded cursor-pointer disabled:opacity-40"
+                    className="accent-[#d4af37] rounded cursor-pointer disabled:opacity-40"
                   />
                   <span>Proyectar automáticamente al usar flechas de teclado</span>
                 </label>
@@ -480,7 +480,7 @@ export function SongbooksView({
                     type="button"
                     disabled={!hasStanzas || safeStanzaIndex <= 0}
                     onClick={() => handleStepStanza(-1, true)}
-                    className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-white bg-[#112240] hover:bg-[#1A3158] disabled:opacity-40 disabled:cursor-not-allowed border border-white/15 rounded-lg cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-white bg-[#13151b] hover:bg-[#191c24] disabled:opacity-40 disabled:cursor-not-allowed border border-[rgba(245,246,248,0.12)] rounded-[2px] cursor-pointer whitespace-nowrap"
                   >
                     <ChevronLeft className="w-4 h-4" />
                     <span>Estrofa Anterior</span>
@@ -489,7 +489,7 @@ export function SongbooksView({
                     type="button"
                     disabled={!hasStanzas || safeStanzaIndex >= stanzas.length - 1}
                     onClick={() => handleStepStanza(1, true)}
-                    className="inline-flex items-center gap-1 px-3.5 py-2 text-xs font-semibold text-[#0A192F] bg-[#D4AF37] hover:bg-[#F3D06B] disabled:opacity-40 disabled:cursor-not-allowed rounded-lg cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1 px-3.5 py-2 text-xs font-semibold text-[#0c0d11] bg-[#d4af37] hover:bg-[#e5c458] disabled:opacity-40 disabled:cursor-not-allowed rounded-[2px] cursor-pointer whitespace-nowrap"
                   >
                     <span>Estrofa Siguiente</span>
                     <ChevronRight className="w-4 h-4" />
@@ -498,7 +498,7 @@ export function SongbooksView({
               </div>
 
               {statusNotice && (
-                <div className="px-3.5 py-2 rounded-lg text-xs bg-emerald-950/50 border border-emerald-500/40 text-emerald-200">
+                <div className="px-3.5 py-2 rounded-[2px] text-xs bg-emerald-950/50 border border-emerald-500/40 text-emerald-200">
                   {statusNotice}
                 </div>
               )}
@@ -507,13 +507,13 @@ export function SongbooksView({
             {/* Contenido de estrofas o estado vacío seguro */}
             <div className="flex-1 overflow-y-auto p-5">
               {!hasStanzas ? (
-                <div className="max-w-2xl p-6 rounded-xl bg-[#112240] border border-amber-400/35 space-y-4">
+                <div className="max-w-2xl p-6 rounded-[2px] bg-[#13151b] border border-amber-400/35 space-y-4">
                   <div className="space-y-1.5">
                     <h2 className="text-sm font-semibold text-amber-200">
                       Esta canción no tiene estrofas cargadas
                     </h2>
-                    <p className="text-xs text-slate-300 leading-relaxed">
-                      El campo <span className="font-[family-name:var(--font-mono)] text-[#F3D06B]">estrofas</span> está vacío en el archivo JSON para «{activeSong.titulo}». La proyección no está bloqueada: puedes proyectar la diapositiva con el título y autor, o editarla desde la librería.
+                    <p className="text-xs text-[#c8ccd6] leading-relaxed">
+                      El campo <span className="font-[family-name:var(--font-mono)] text-[#d4af37]">estrofas</span> está vacío en el archivo JSON para «{activeSong.titulo}». La proyección no está bloqueada: puedes proyectar la diapositiva con el título y autor, o editarla desde la librería.
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -526,7 +526,7 @@ export function SongbooksView({
                           activeSong.autor
                         )
                       }
-                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#0A192F] bg-[#D4AF37] hover:bg-[#F3D06B] rounded-lg cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#0c0d11] bg-[#d4af37] hover:bg-[#e5c458] rounded-[2px] cursor-pointer"
                     >
                       <Play className="w-3.5 h-3.5" />
                       <span>Proyectar título ahora</span>
@@ -534,7 +534,7 @@ export function SongbooksView({
                     <button
                       type="button"
                       onClick={() => handleSaveSong(activeSong, true)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-100 bg-[#0A192F] hover:bg-[#1A3158] border border-white/15 rounded-lg cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#f5f6f8] bg-[#0c0d11] hover:bg-[#191c24] border border-[rgba(245,246,248,0.12)] rounded-[2px] cursor-pointer"
                     >
                       <span>Abrir en vista En Vivo</span>
                     </button>
@@ -549,12 +549,12 @@ export function SongbooksView({
                     return (
                       <div
                         key={`${activeSong.id}-stanza-${idx}`}
-                        className={`p-4 rounded-xl border transition-colors flex flex-col sm:flex-row sm:items-start justify-between gap-4 ${
+                        className={`p-4 rounded-[2px] border transition-colors flex flex-col sm:flex-row sm:items-start justify-between gap-4 ${
                           isLiveStanza
-                            ? 'bg-[#1A3158] border-[#D4AF37] ring-1 ring-[#D4AF37]'
+                            ? 'bg-[#191c24] border-[#d4af37] ring-1 ring-[#d4af37]'
                             : isActive
-                              ? 'bg-[#1A3158]/75 border-[#D4AF37]/50'
-                              : 'bg-[#112240]/75 border-white/10 hover:border-[#D4AF37]/50'
+                              ? 'bg-[#191c24]/75 border-[#d4af37]/50'
+                              : 'bg-[#13151b]/75 border-[rgba(245,246,248,0.08)] hover:border-[#d4af37]/50'
                         }`}
                       >
                         <button
@@ -570,16 +570,16 @@ export function SongbooksView({
                           className="flex-1 min-w-0 text-left cursor-pointer"
                         >
                           <div className="flex items-center justify-between gap-2 mb-1.5">
-                            <p className="text-xs font-semibold text-[#F3D06B] tabular-nums">
+                            <p className="text-xs font-semibold text-[#d4af37] tabular-nums">
                               Estrofa {idx + 1}
                             </p>
                             {isLiveStanza && (
-                              <span className="text-[11px] font-semibold text-[#F3D06B]">
+                              <span className="text-[11px] font-semibold text-[#d4af37]">
                                 En vivo
                               </span>
                             )}
                           </div>
-                          <p className="text-sm sm:text-base text-slate-100 whitespace-pre-line leading-relaxed">
+                          <p className="text-sm sm:text-base text-[#f5f6f8] whitespace-pre-line leading-relaxed">
                             {stanzaText}
                           </p>
                         </button>
@@ -594,7 +594,7 @@ export function SongbooksView({
                               activeSong.autor
                             );
                           }}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0A192F] bg-[#D4AF37] hover:bg-[#F3D06B] rounded-lg shrink-0 cursor-pointer self-start"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0c0d11] bg-[#d4af37] hover:bg-[#e5c458] rounded-[2px] shrink-0 cursor-pointer self-start"
                         >
                           <Play className="w-3.5 h-3.5" />
                           <span>{isLiveStanza ? 'En vivo' : 'Proyectar'}</span>
