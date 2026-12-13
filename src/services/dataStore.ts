@@ -15,6 +15,7 @@ const LOCAL_STORAGE_THRESHOLD_CHARS = 1_800_000;
 
 export const DATASET_KEYS = {
   bible: 'tfv_dataset_bible_rv1960_v2',
+  secondBible: 'tfv_dataset_second_bible_v2',
   songbooks: 'tfv_dataset_songbooks_v2',
 } as const;
 
@@ -191,3 +192,26 @@ export async function clearSongbookDatasetHybrid(): Promise<void> {
   }
   await idbDelete(DATASET_KEYS.songbooks);
 }
+
+export async function saveSecondBibleDatasetHybrid(dataset: BibleDataset): Promise<BibleDataset> {
+  const backend = await saveDatasetInternal('secondBible', dataset);
+  return { ...dataset, storageBackend: backend };
+}
+
+export async function loadSecondBibleDatasetHybrid(): Promise<BibleDataset | null> {
+  const loaded = await loadDatasetInternal<BibleDataset>('secondBible');
+  if (!loaded || !Array.isArray(loaded.books) || loaded.books.length === 0) {
+    return null;
+  }
+  return loaded;
+}
+
+export async function clearSecondBibleDatasetHybrid(): Promise<void> {
+  try {
+    window.localStorage.removeItem(DATASET_KEYS.secondBible);
+  } catch {
+    // Ignorar
+  }
+  await idbDelete(DATASET_KEYS.secondBible);
+}
+

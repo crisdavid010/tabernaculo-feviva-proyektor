@@ -1,4 +1,4 @@
-import { Database, ExternalLink, Upload, Volume2, VolumeX } from 'lucide-react';
+import { Database, ExternalLink, Search, Upload, Volume2, VolumeX } from 'lucide-react';
 import { useRef } from 'react';
 import { DEFAULT_EAGLE_LOGO_URL } from '../data/presets';
 import type { AppSettings, AppTab } from '../types';
@@ -13,6 +13,8 @@ interface HeaderProps {
   onUploadLogo: (file: File) => void;
   onOpenDataManager: () => void;
   onOpenProjectionWindow: () => void;
+  onOpenAvCabin?: () => void;
+  onOpenCommandPalette?: () => void;
 }
 
 const NAV_ITEMS: { id: AppTab; label: string }[] = [
@@ -34,8 +36,26 @@ export function Header({
   onUploadLogo,
   onOpenDataManager,
   onOpenProjectionWindow,
+  onOpenAvCabin,
+  onOpenCommandPalette,
 }: HeaderProps) {
   const logoInputRef = useRef<HTMLInputElement>(null);
+  const clickCountRef = useRef<number>(0);
+  const clickTimerRef = useRef<number | null>(null);
+
+  const handleBrandClick = () => {
+    clickCountRef.current += 1;
+    if (clickTimerRef.current) window.clearTimeout(clickTimerRef.current);
+    if (clickCountRef.current >= 5) {
+      clickCountRef.current = 0;
+      onOpenAvCabin?.();
+      return;
+    }
+    clickTimerRef.current = window.setTimeout(() => {
+      clickCountRef.current = 0;
+    }, 1500);
+    onTabChange('live');
+  };
 
   const handleLogoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -54,7 +74,7 @@ export function Header({
         <button
           type="button"
           onClick={() => logoInputRef.current?.click()}
-          title="Haz clic para cargar o cambiar el logo del águila"
+          title="Haz clic para cargar o cambiar el logo del águila (5 clics rápidos para Modo AV)"
           className="group relative w-10 h-10 rounded-[2px] overflow-hidden border border-[#d4af37] bg-[#191c24] shrink-0 cursor-pointer transition-opacity hover:opacity-90 focus-visible:ring-1 focus-visible:ring-[#d4af37]"
         >
           <img
@@ -77,7 +97,7 @@ export function Header({
         />
         <button
           type="button"
-          onClick={() => onTabChange('live')}
+          onClick={handleBrandClick}
           className="font-[family-name:var(--font-display)] text-sm lg:text-[15px] font-extrabold uppercase tracking-[0.14em] text-[#f5f6f8] whitespace-nowrap shrink-0 cursor-pointer hover:text-[#d4af37] transition-colors truncate max-w-[170px] lg:max-w-[240px] xl:max-w-none text-left"
         >
           Tabernáculo Fe Viva
@@ -131,6 +151,19 @@ export function Header({
               <Volume2 className="w-3.5 h-3.5 text-[#d4af37] shrink-0" />
             )}
             <span className="hidden 2xl:inline">{allMuted ? 'Silenciado' : 'Audio'}</span>
+          </button>
+        )}
+
+        {onOpenCommandPalette && (
+          <button
+            type="button"
+            onClick={onOpenCommandPalette}
+            title="Búsqueda rápida / Quick-Jump (Ctrl + K)"
+            className="inline-flex items-center gap-1.5 px-3 py-2 font-[family-name:var(--font-mono)] text-[11px] uppercase tracking-[0.12em] text-[#f5f6f8] bg-[#191c24] border border-[rgba(245,246,248,0.08)] hover:border-[#d4af37]/60 hover:text-[#d4af37] rounded-[2px] cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <Search className="w-3.5 h-3.5 text-[#d4af37] shrink-0" />
+            <span className="hidden lg:inline">Búsqueda (Ctrl+K)</span>
+            <span className="lg:hidden">Buscar</span>
           </button>
         )}
 

@@ -166,8 +166,8 @@ export function parseBibleReference(
   const trimmed = query.trim();
   if (!trimmed) return null;
 
-  // Formato: [Libro con número opcional] [Capítulo](:[Versículo](-[Fin])?)?
-  const match = trimmed.match(/^([1-3]?\s*[a-zA-ZÁÉÍÓÚáéíóúÑñ.]+(?:\s+[a-zA-ZÁÉÍÓÚáéíóúÑñ]+)*)\s+(\d+)(?:\s*[:.,]\s*(\d+)(?:\s*[-–]\s*(\d+))?)?$/);
+  // Formato: [Libro con número opcional] [Capítulo][:.,\s][Versículo](-[Fin])?
+  const match = trimmed.match(/^([1-3]?\s*[a-zA-ZÁÉÍÓÚáéíóúÑñ.]+(?:\s+[a-zA-ZÁÉÍÓÚáéíóúÑñ]+)*)\s+(\d+)(?:\s*[:.,]?\s*(\d+)(?:\s*[-–]\s*(\d+))?)?$/);
   if (!match) return null;
 
   const rawBook = match[1].replace(/\./g, '').trim();

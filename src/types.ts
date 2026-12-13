@@ -53,6 +53,8 @@ export interface SlideItem {
   fontSize?: number;
   align?: TextAlignment;
   fontFamily?: FontFamilyOption;
+  parallelText?: string;
+  parallelSubtitle?: string;
 }
 
 export interface Presentation {

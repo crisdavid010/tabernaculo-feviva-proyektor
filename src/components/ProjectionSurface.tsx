@@ -267,7 +267,7 @@ export function ProjectionSurface({
         </div>
       )}
 
-      {/* Texto principal de la diapositiva (omitido cuando se proyecta foto, PDF o video limpio) */}
+      {/* Texto principal de la diapositiva con soporte de versión paralela opcional */}
       {!isBlack && !isClearText && !isLogoMode && !isContainMedia && !isProjectedVideo && slide && (
         <div
           key={contentKey}
@@ -276,19 +276,48 @@ export function ProjectionSurface({
             fadeActive ? 'tfv-fade-layer' : ''
           }`}
         >
-          <p
-            className={`tfv-slide-text whitespace-pre-line font-semibold text-white leading-[1.28] max-w-full ${fontFamilyClass}`}
-            style={{ fontSize: fontSizeCqw }}
-          >
-            {slide.text}
-          </p>
-          {slide.subtitle && (
-            <p
-              className="tfv-slide-text font-medium text-[#E5C675] tracking-[0.04em] mt-[2.1cqw]"
-              style={{ fontSize: subtitleSizeCqw }}
-            >
-              {slide.subtitle}
-            </p>
+          {slide.parallelText ? (
+            <div className="w-full grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
+              <div className="flex flex-col">
+                <span className="font-[family-name:var(--font-mono)] text-[1.4cqw] text-[#D4AF37] uppercase tracking-[0.14em] mb-1">
+                  {slide.subtitle?.split('·')[1]?.trim() || 'RV1960'}
+                </span>
+                <p
+                  className={`tfv-slide-text whitespace-pre-line font-semibold text-white leading-[1.28] break-words overflow-hidden ${fontFamilyClass}`}
+                  style={{ fontSize: `max(22px, calc(${fontSizeCqw} * 0.88))` }}
+                >
+                  {slide.text}
+                </p>
+              </div>
+              <div className="flex flex-col border-t md:border-t-0 md:border-l border-white/15 pt-4 md:pt-0 md:pl-6">
+                <span className="font-[family-name:var(--font-mono)] text-[1.4cqw] text-[#38bdf8] uppercase tracking-[0.14em] mb-1">
+                  {slide.parallelSubtitle || 'Paralela'}
+                </span>
+                <p
+                  className={`tfv-slide-text whitespace-pre-line font-semibold text-slate-100 leading-[1.28] break-words overflow-hidden ${fontFamilyClass}`}
+                  style={{ fontSize: `max(22px, calc(${fontSizeCqw} * 0.88))` }}
+                >
+                  {slide.parallelText}
+                </p>
+              </div>
+            </div>
+          ) : (
+            <>
+              <p
+                className={`tfv-slide-text whitespace-pre-line font-semibold text-white leading-[1.28] max-w-full break-words overflow-hidden ${fontFamilyClass}`}
+                style={{ fontSize: fontSizeCqw }}
+              >
+                {slide.text}
+              </p>
+              {slide.subtitle && (
+                <p
+                  className="tfv-slide-text font-medium text-[#E5C675] tracking-[0.04em] mt-[2.1cqw]"
+                  style={{ fontSize: subtitleSizeCqw }}
+                >
+                  {slide.subtitle}
+                </p>
+              )}
+            </>
           )}
         </div>
       )}

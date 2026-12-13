@@ -6,6 +6,8 @@
 import { Database, ExternalLink, Maximize2, Pause, Play, Volume2, VolumeX, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BackgroundPickerModal } from './components/BackgroundPickerModal';
+import { AvCabinModal } from './components/AvCabinModal';
+import { CommandPaletteModal } from './components/CommandPaletteModal';
 import { BibleView } from './components/BibleView';
 import { ControlPanel } from './components/ControlPanel';
 import { DataManagerModal } from './components/DataManagerModal';
@@ -23,10 +25,13 @@ import { SONGBOOKS_SAMPLE } from './data/songbookSample';
 import {
   clearBibleDatasetHybrid,
   clearSongbookDatasetHybrid,
+  clearSecondBibleDatasetHybrid,
   loadBibleDatasetHybrid,
   loadSongbookDatasetHybrid,
+  loadSecondBibleDatasetHybrid,
   saveBibleDatasetHybrid,
   saveSongbookDatasetHybrid,
+  saveSecondBibleDatasetHybrid,
 } from './services/dataStore';
 import { deleteMediaFile, getMediaBlob, getMediaDataUrl, getMediaObjectUrl } from './services/mediaStore';
 import {
@@ -196,15 +201,37 @@ function OperatorConsole() {
     buildLiveStateFromAppState(loadPersistedState())
   );
   const [bible, setBible] = useState<BibleDataset | null>(null);
+  const [secondBible, setSecondBible] = useState<BibleDataset | null>(null);
   const [songbooks, setSongbooks] = useState<SongbookDataset | null>(null);
   const [datasetsHydrated, setDatasetsHydrated] = useState(false);
   const [isLoadingPublicBible, setIsLoadingPublicBible] = useState(false);
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+
+  useEffect(() => {
+    void loadSecondBibleDatasetHybrid().then((sb) => {
+      if (sb) setSecondBible(sb);
+    });
+  }, []);
+
+  const handleImportSecondBible = async (dataset: BibleDataset) => {
+    const stored = await saveSecondBibleDatasetHybrid(dataset);
+    setSecondBible(stored);
+    showToast(`Segunda versión bíblica importada: ${stored.name}`);
+  };
+
+  const handleClearSecondBible = async () => {
+    await clearSecondBibleDatasetHybrid();
+    setSecondBible(null);
+    showToast('Se eliminó la segunda versión bíblica.');
+  };
   const [dataManagerOpen, setDataManagerOpen] = useState(false);
   const [dismissedWelcomeBanner, setDismissedWelcomeBanner] = useState(false);
   const [activeTab, setActiveTab] = useState<AppTab>('live');
   const [sidebarMode, setSidebarMode] = useState<SidebarMode>('library');
   const [bgPickerTarget, setBgPickerTarget] = useState<BgPickerTarget | null>(null);
   const [inlineProjectionOpen, setInlineProjectionOpen] = useState(false);
+  const [isAvCabinOpen, setIsAvCabinOpen] = useState(false);
+  const [typedBuffer, setTypedBuffer] = useState('');
   const [popupNotice, setPopupNotice] = useState<string | null>(null);
   const [quotaWarning, setQuotaWarning] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -798,10 +825,32 @@ function OperatorConsole() {
           setDataManagerOpen(false);
           return;
         }
+        if (isAvCabinOpen) {
+          setIsAvCabinOpen(false);
+          return;
+        }
+        if (isCommandPaletteOpen) {
+          setIsCommandPaletteOpen(false);
+          return;
+        }
         return;
       }
 
-      if (bgPickerTarget || dataManagerOpen) return;
+      // Ctrl + K o Cmd + K para abrir paleta de comandos
+      if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
+        e.preventDefault();
+        setIsCommandPaletteOpen((prev) => !prev);
+        return;
+      }
+
+      // Alt + Shift + A para abrir Modo Cabina AV
+      if (e.altKey && e.shiftKey && (e.key === 'a' || e.key === 'A')) {
+        e.preventDefault();
+        setIsAvCabinOpen(true);
+        return;
+      }
+
+      if (bgPickerTarget || dataManagerOpen || isAvCabinOpen) return;
 
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName?.toLowerCase();
@@ -813,6 +862,18 @@ function OperatorConsole() {
       ) {
         return;
       }
+
+      // Detectar tipeo de avmode fuera de campos de texto
+      if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const nextBuf = (typedBuffer + e.key.toLowerCase()).slice(-10);
+        setTypedBuffer(nextBuf);
+        if (nextBuf.includes('avmode')) {
+          setTypedBuffer('');
+          setIsAvCabinOpen(true);
+          return;
+        }
+      }
+
       if (e.metaKey || e.ctrlKey || e.altKey) return;
 
       if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === ' ') {
@@ -1912,6 +1973,8 @@ function OperatorConsole() {
         onUploadLogo={handleUploadLogo}
         onOpenDataManager={() => setDataManagerOpen(true)}
         onOpenProjectionWindow={handleOpenProjectionWindow}
+        onOpenAvCabin={() => setIsAvCabinOpen(true)}
+        onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
       />
 
       {/* Elemento de audio persistente en la consola para reproducción paralela */}
@@ -2184,9 +2247,12 @@ function OperatorConsole() {
         {activeTab === 'bible' && (
           <BibleView
             bible={bible}
+            secondBible={secondBible}
             activeSlideId={liveState.activeSlideId}
             isLoadingPublicBible={isLoadingPublicBible}
             onImportBible={handleImportBible}
+            onImportSecondBible={handleImportSecondBible}
+            onClearSecondBible={handleClearSecondBible}
             onReloadPublicBible={handleReloadPublicBible}
             onResetBible={handleResetBible}
             onOpenDataManager={() => setDataManagerOpen(true)}
@@ -2379,6 +2445,22 @@ function OperatorConsole() {
           onExitInline={() => setInlineProjectionOpen(false)}
         />
       )}
+
+      {/* Buscador Rápido tipo Paleta de Comandos (Ctrl + K) */}
+      <CommandPaletteModal
+        isOpen={isCommandPaletteOpen}
+        onClose={() => setIsCommandPaletteOpen(false)}
+        bible={bible}
+        secondBible={secondBible}
+        songbooks={songbooks}
+        onProjectSlide={(slide, title) => {
+          handleProjectVerseLive(slide, title);
+        }}
+        onAddRundownItem={handleAddRundownItem}
+      />
+
+      {/* Modo Cabina AV / Easter Egg */}
+      <AvCabinModal isOpen={isAvCabinOpen} onClose={() => setIsAvCabinOpen(false)} />
 
       {/* Notificación discreta */}
       {toast && (
