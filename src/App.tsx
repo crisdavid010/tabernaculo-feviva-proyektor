@@ -1,0 +1,2237 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import { Database, ExternalLink, Maximize2, Pause, Play, Volume2, VolumeX, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BackgroundPickerModal } from './components/BackgroundPickerModal';
+import { BibleView } from './components/BibleView';
+import { ControlPanel } from './components/ControlPanel';
+import { DataManagerModal } from './components/DataManagerModal';
+import { Header } from './components/Header';
+import { LibrarySidebar } from './components/LibrarySidebar';
+import { MediaManagerView } from './components/MediaManagerView';
+import { ProjectionWindow } from './components/ProjectionWindow';
+import { SettingsView } from './components/SettingsView';
+import { SlideEditorView } from './components/SlideEditorView';
+import { SlideGrid } from './components/SlideGrid';
+import { SongbooksView } from './components/SongbooksView';
+import { DEFAULT_EAGLE_LOGO_URL, PRESET_BACKGROUNDS } from './data/presets';
+import { fetchPublicRv1960, RV1960_SAMPLE } from './data/rv1960Sample';
+import { SONGBOOKS_SAMPLE } from './data/songbookSample';
+import {
+  clearBibleDatasetHybrid,
+  clearSongbookDatasetHybrid,
+  loadBibleDatasetHybrid,
+  loadSongbookDatasetHybrid,
+  saveBibleDatasetHybrid,
+  saveSongbookDatasetHybrid,
+} from './services/dataStore';
+import { deleteMediaFile, getMediaObjectUrl } from './services/mediaStore';
+import {
+  clearSavedBible,
+  createInitialState,
+  exportBackupJson,
+  loadPersistedState,
+  parseFullBackupJson,
+  readImageAsDataUrl,
+  savePersistedState,
+} from './services/storage';
+import {
+  createSyncTransport,
+  saveLiveStateToStorage,
+  type SyncTransport,
+} from './services/syncChannel';
+import type {
+  AppSettings,
+  AppTab,
+  AudioPlaybackState,
+  BibleDataset,
+  CountdownConfig,
+  LiveProjectionState,
+  MediaAsset,
+  NextPreviewInfo,
+  PersistedAppState,
+  Presentation,
+  ProjectionMode,
+  RundownItem,
+  SidebarMode,
+  SlideBackground,
+  SlideItem,
+  SongbookDataset,
+  TickerConfig,
+  VideoPlaybackState,
+} from './types';
+import { formatTimeMMSS, generateId, getEffectiveRemainingSeconds } from './utils/format';
+
+function buildLiveState(params: {
+  presentation: Presentation | null;
+  slideIndex: number;
+  slide: SlideItem | null;
+  background: SlideBackground;
+  displayMode: ProjectionMode;
+  logoBackground: SlideBackground;
+  settings: AppSettings;
+  ticker: TickerConfig;
+  timer: CountdownConfig;
+  titleOverride?: string;
+  referenceOverride?: string;
+  mediaKind?: 'slide' | 'image' | 'video' | 'pdf';
+  video?: VideoPlaybackState | null;
+  pdfPage?: LiveProjectionState['pdfPage'];
+  allMuted?: boolean;
+  nextItem?: NextPreviewInfo | null;
+}): LiveProjectionState {
+  const {
+    presentation,
+    slideIndex,
+    slide,
+    background,
+    displayMode,
+    logoBackground,
+    settings,
+    ticker,
+    timer,
+    titleOverride,
+    referenceOverride,
+    mediaKind = 'slide',
+    video = null,
+    pdfPage = null,
+    allMuted = false,
+    nextItem = null,
+  } = params;
+
+  const title = titleOverride ?? presentation?.title ?? settings.churchName;
+  const reference = referenceOverride ?? slide?.label ?? '';
+  const subtitle = slide?.subtitle ?? (presentation?.author || settings.churchName);
+  const text = slide?.text ?? '';
+  const effectiveBg = displayMode === 'logo' ? logoBackground : background;
+
+  return {
+    title,
+    subtitle,
+    text,
+    reference,
+    backgroundUrl: effectiveBg.value,
+    displayMode,
+    tickerText: ticker.enabled ? ticker.text : '',
+    timer,
+    activeSlideId: slide?.id ?? null,
+    activePresentationId: presentation?.id ?? null,
+    activeSlideIndex: Math.max(0, slideIndex),
+    mediaKind,
+    video,
+    pdfPage,
+    allMuted,
+    transitionEnabled: settings.fadeEnabled ?? true,
+    transitionDurationMs: settings.fadeDurationMs ?? 320,
+    nextItem,
+    slide,
+    background,
+    logoBackground,
+    settings,
+    ticker,
+    timestamp: Date.now(),
+  };
+}
+
+function buildLiveStateFromAppState(appState: PersistedAppState): LiveProjectionState {
+  const pres =
+    appState.presentations.find((p) => p.id === appState.live.activePresentationId) ??
+    appState.presentations[0] ??
+    null;
+  const safeIndex =
+    pres && pres.slides.length > 0
+      ? Math.min(Math.max(0, appState.live.activeSlideIndex), pres.slides.length - 1)
+      : 0;
+  const slide = pres?.slides[safeIndex] ?? null;
+  const bg = slide?.backgroundOverride ?? pres?.defaultBackground ?? PRESET_BACKGROUNDS[0];
+
+  return buildLiveState({
+    presentation: pres,
+    slideIndex: safeIndex,
+    slide,
+    background: bg,
+    displayMode: appState.live.mode,
+    logoBackground: appState.live.logoBackground,
+    settings: appState.settings,
+    ticker: appState.ticker,
+    timer: appState.countdown,
+  });
+}
+
+type BgPickerTarget =
+  | { scope: 'presentation'; presentationId: string }
+  | { scope: 'slide'; presentationId: string; slideId: string }
+  | { scope: 'logo' };
+
+const MOBILE_TABS: { id: AppTab; label: string }[] = [
+  { id: 'live', label: 'En Vivo' },
+  { id: 'bible', label: 'Biblia' },
+  { id: 'songbooks', label: 'Cantos' },
+  { id: 'media', label: 'Media' },
+  { id: 'editor', label: 'Editor' },
+  { id: 'settings', label: 'Ajustes' },
+];
+
+export default function App() {
+  // Detectar si esta instancia es la ventana secundaria limpia de proyección
+  const isProjectionRoute = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    const params = new URLSearchParams(window.location.search);
+    return params.get('view') === 'projection';
+  }, []);
+
+  if (isProjectionRoute) {
+    return <ProjectionWindow />;
+  }
+
+  return <OperatorConsole />;
+}
+
+function OperatorConsole() {
+  const [state, setState] = useState<PersistedAppState>(() => loadPersistedState());
+  const [liveState, setLiveState] = useState<LiveProjectionState>(() =>
+    buildLiveStateFromAppState(loadPersistedState())
+  );
+  const [bible, setBible] = useState<BibleDataset | null>(null);
+  const [songbooks, setSongbooks] = useState<SongbookDataset | null>(null);
+  const [datasetsHydrated, setDatasetsHydrated] = useState(false);
+  const [isLoadingPublicBible, setIsLoadingPublicBible] = useState(false);
+  const [dataManagerOpen, setDataManagerOpen] = useState(false);
+  const [dismissedWelcomeBanner, setDismissedWelcomeBanner] = useState(false);
+  const [activeTab, setActiveTab] = useState<AppTab>('live');
+  const [sidebarMode, setSidebarMode] = useState<SidebarMode>('library');
+  const [bgPickerTarget, setBgPickerTarget] = useState<BgPickerTarget | null>(null);
+  const [inlineProjectionOpen, setInlineProjectionOpen] = useState(false);
+  const [popupNotice, setPopupNotice] = useState<string | null>(null);
+  const [quotaWarning, setQuotaWarning] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [allMuted, setAllMuted] = useState(false);
+  const [externalNextItem, setExternalNextItem] = useState<NextPreviewInfo | null>(null);
+  const [audioState, setAudioState] = useState<AudioPlaybackState>({
+    mediaId: null,
+    name: '',
+    isPlaying: false,
+    isLooping: false,
+    volume: 0.85,
+    isMuted: false,
+    currentTime: 0,
+    duration: 0,
+  });
+  const [audioSrc, setAudioSrc] = useState<string>('');
+  const audioElRef = useRef<HTMLAudioElement>(null);
+
+  const transportRef = useRef<SyncTransport | null>(null);
+  const payloadRef = useRef<LiveProjectionState>(liveState);
+  const projectionWinRef = useRef<Window | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const commitLiveState = useCallback((next: LiveProjectionState) => {
+    payloadRef.current = next;
+    setLiveState(next);
+    // 1. Sincronización inmediata: localStorage('feviva_live_state') + BroadcastChannel('feviva_projector')
+    if (transportRef.current) {
+      transportRef.current.publishState(next);
+    } else {
+      saveLiveStateToStorage(next);
+    }
+    // 2. Envío directo al popup externo (funciona incluso con Storage Partitioning de Chrome en iframes)
+    try {
+      const popup = projectionWinRef.current;
+      if (popup && !popup.closed) {
+        popup.postMessage(next, window.location.origin);
+      }
+    } catch {
+      // Ignorar si la ventana aún está cargando o fue cerrada
+    }
+  }, []);
+
+  const showToast = useCallback((message: string) => {
+    setToast(message);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 3200);
+  }, []);
+
+  // Restaurar Biblia RV1960 y Cancioneros guardados en localStorage / IndexedDB
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([loadBibleDatasetHybrid(), loadSongbookDatasetHybrid()])
+      .then(([loadedBible, loadedSongbooks]) => {
+        if (cancelled) return;
+        if (loadedBible) setBible(loadedBible);
+        if (loadedSongbooks) setSongbooks(loadedSongbooks);
+      })
+      .finally(() => {
+        if (!cancelled) setDatasetsHydrated(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Presentación seleccionada (en librería/editor) y presentación activa (en vivo)
+  const selectedPresentation = useMemo(
+    () =>
+      state.presentations.find((p) => p.id === state.selectedPresentationId) ??
+      state.presentations[0] ??
+      null,
+    [state.presentations, state.selectedPresentationId]
+  );
+
+  const livePresentation = useMemo(
+    () =>
+      state.presentations.find(
+        (p) => p.id === (liveState.activePresentationId ?? state.live.activePresentationId)
+      ) ??
+      state.presentations[0] ??
+      null,
+    [state.presentations, liveState.activePresentationId, state.live.activePresentationId]
+  );
+
+  const safeLiveSlideIndex = useMemo(() => {
+    if (!livePresentation || livePresentation.slides.length === 0) return 0;
+    const byId = liveState.activeSlideId
+      ? livePresentation.slides.findIndex((s) => s.id === liveState.activeSlideId)
+      : -1;
+    if (byId >= 0) return byId;
+    return Math.min(liveState.activeSlideIndex, livePresentation.slides.length - 1);
+  }, [livePresentation, liveState.activeSlideId, liveState.activeSlideIndex]);
+
+  const nextSlide =
+    livePresentation && safeLiveSlideIndex + 1 < livePresentation.slides.length
+      ? livePresentation.slides[safeLiveSlideIndex + 1]
+      : null;
+  const nextBackground =
+    nextSlide?.backgroundOverride ??
+    livePresentation?.defaultBackground ??
+    PRESET_BACKGROUNDS[0];
+
+  const countdownRemaining = getEffectiveRemainingSeconds(liveState.timer, nowMs);
+
+  // Resolver URL de objeto (URL.createObjectURL) para la pista de audio en paralelo
+  useEffect(() => {
+    let active = true;
+    if (!audioState.mediaId) {
+      setAudioSrc('');
+      return;
+    }
+    void getMediaObjectUrl(audioState.mediaId).then((url) => {
+      if (active && url) setAudioSrc(url);
+    });
+    return () => {
+      active = false;
+    };
+  }, [audioState.mediaId]);
+
+  // Controlar elemento <audio> persistente en la consola
+  useEffect(() => {
+    const el = audioElRef.current;
+    if (!el || !audioSrc) return;
+    el.volume = Math.max(0, Math.min(1, audioState.volume));
+    el.muted = Boolean(allMuted || audioState.isMuted);
+    el.loop = audioState.isLooping;
+    if (audioState.isPlaying) {
+      void el.play().catch(() => undefined);
+    } else {
+      el.pause();
+    }
+  }, [audioSrc, audioState.isPlaying, audioState.volume, audioState.isMuted, audioState.isLooping, allMuted]);
+
+  // Calcular "A continuación / Siguiente" (diapositiva, PDF, versículo, estrofa o siguiente ítem de la cola)
+  const computedNextItem = useMemo<NextPreviewInfo | null>(() => {
+    if (nextSlide) {
+      return {
+        label: nextSlide.label,
+        text: nextSlide.text,
+        kind: 'slide',
+        subtitle: livePresentation?.title,
+        background: nextBackground,
+        slide: nextSlide,
+      };
+    }
+    if (externalNextItem) return externalNextItem;
+    if (state.rundown.length > 0 && livePresentation) {
+      const idx = state.rundown.findIndex(
+        (r) =>
+          r.presentationId === livePresentation.id ||
+          `pres-cola-${r.id}` === livePresentation.id
+      );
+      const nextRundown = idx >= 0 && idx + 1 < state.rundown.length ? state.rundown[idx + 1] : null;
+      if (nextRundown) {
+        return {
+          label: nextRundown.title,
+          text: nextRundown.title,
+          kind: 'rundown',
+          subtitle: nextRundown.subtitle,
+        };
+      }
+    }
+    return null;
+  }, [nextSlide, nextBackground, livePresentation, externalNextItem, state.rundown]);
+
+  // Inicializar BroadcastChannel('feviva_projector') + storage event + bridge postMessage para popup
+  useEffect(() => {
+    const transport = createSyncTransport();
+    transportRef.current = transport;
+    // Publicar inmediatamente el liveState inicial al montar la consola
+    transport.publishState(payloadRef.current);
+
+    const unsubscribe = transport.subscribe((message) => {
+      if (message.type === 'REQUEST_STATE' && payloadRef.current) {
+        transport.publishState(payloadRef.current);
+        try {
+          const popup = projectionWinRef.current;
+          if (popup && !popup.closed) {
+            popup.postMessage(payloadRef.current, window.location.origin);
+          }
+        } catch {
+          // Ignorar
+        }
+      }
+    });
+
+    const handlePopupMessage = (event: MessageEvent<unknown>) => {
+      if (event.origin !== window.location.origin) return;
+      const data = event.data as { type?: string } | null;
+      if (data?.type === 'REQUEST_STATE' && payloadRef.current) {
+        const sourceWin = event.source as Window | null;
+        try {
+          sourceWin?.postMessage(payloadRef.current, event.origin);
+        } catch {
+          // Ignorar
+        }
+        transport.publishState(payloadRef.current);
+      }
+    };
+
+    window.addEventListener('message', handlePopupMessage);
+
+    return () => {
+      window.removeEventListener('message', handlePopupMessage);
+      unsubscribe();
+      transport.destroy();
+      transportRef.current = null;
+    };
+  }, []);
+
+  // Mantener liveState sincronizado automáticamente si cambian settings, ticker, countdown,
+  // fondo o texto de la presentación activa desde el editor o gestor de fondos
+  useEffect(() => {
+    const prev = payloadRef.current;
+
+    // Si hay un recurso multimedia proyectado (foto/video/PDF), solo actualizar ajustes/ticker/timer/modo/mute
+    if (prev.activeSlideId && prev.activeSlideId.startsWith('media:')) {
+      const metaChanged =
+        prev.displayMode !== state.live.mode ||
+        prev.logoBackground !== state.live.logoBackground ||
+        prev.settings !== state.settings ||
+        prev.ticker !== state.ticker ||
+        prev.timer !== state.countdown ||
+        Boolean(prev.allMuted) !== allMuted;
+      if (metaChanged) {
+        commitLiveState({
+          ...prev,
+          displayMode: state.live.mode,
+          logoBackground: state.live.logoBackground,
+          settings: state.settings,
+          ticker: state.ticker,
+          tickerText: state.ticker.enabled ? state.ticker.text : '',
+          timer: state.countdown,
+          allMuted,
+          transitionEnabled: state.settings.fadeEnabled ?? true,
+          transitionDurationMs: state.settings.fadeDurationMs ?? 320,
+          timestamp: Date.now(),
+        });
+      }
+      return;
+    }
+
+    const pres =
+      state.presentations.find((p) => p.id === state.live.activePresentationId) ??
+      state.presentations[0] ??
+      null;
+    const safeIdx =
+      pres && pres.slides.length > 0
+        ? Math.min(Math.max(0, state.live.activeSlideIndex), pres.slides.length - 1)
+        : 0;
+    const slide = pres?.slides[safeIdx] ?? null;
+    const bg = slide?.backgroundOverride ?? pres?.defaultBackground ?? PRESET_BACKGROUNDS[0];
+
+    const changed =
+      prev.activePresentationId !== (pres?.id ?? null) ||
+      prev.activeSlideId !== (slide?.id ?? null) ||
+      prev.activeSlideIndex !== safeIdx ||
+      prev.displayMode !== state.live.mode ||
+      prev.text !== (slide?.text ?? '') ||
+      prev.reference !== (slide?.label ?? '') ||
+      prev.subtitle !== (slide?.subtitle ?? (pres?.author || state.settings.churchName)) ||
+      prev.title !== (pres?.title ?? state.settings.churchName) ||
+      prev.background !== bg ||
+      prev.logoBackground !== state.live.logoBackground ||
+      prev.settings !== state.settings ||
+      prev.ticker !== state.ticker ||
+      prev.timer !== state.countdown ||
+      Boolean(prev.allMuted) !== allMuted;
+
+    if (changed) {
+      commitLiveState(
+        buildLiveState({
+          presentation: pres,
+          slideIndex: safeIdx,
+          slide,
+          background: bg,
+          displayMode: state.live.mode,
+          logoBackground: state.live.logoBackground,
+          settings: state.settings,
+          ticker: state.ticker,
+          timer: state.countdown,
+          allMuted,
+          nextItem: computedNextItem,
+        })
+      );
+    }
+  }, [
+    state.presentations,
+    state.live,
+    state.settings,
+    state.ticker,
+    state.countdown,
+    allMuted,
+    computedNextItem,
+    commitLiveState,
+  ]);
+
+  // Persistir automáticamente en localStorage (con debounce ligero)
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const result = savePersistedState(state);
+      if (!result.ok && result.quotaExceeded) {
+        setQuotaWarning(
+          'El almacenamiento local está lleno. Exporta un respaldo JSON y elimina imágenes grandes si deseas guardar nuevos cambios.'
+        );
+      } else {
+        setQuotaWarning(null);
+      }
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [state]);
+
+  // Reloj maestro de la cuenta regresiva (sin deriva)
+  useEffect(() => {
+    if (!state.countdown.isRunning || !state.countdown.endsAt) return;
+
+    setNowMs(Date.now());
+    const interval = window.setInterval(() => {
+      const current = Date.now();
+      setNowMs(current);
+      if (state.countdown.endsAt && current >= state.countdown.endsAt) {
+        setState((prev) => ({
+          ...prev,
+          countdown: {
+            ...prev.countdown,
+            isRunning: false,
+            endsAt: null,
+            remainingSeconds: 0,
+          },
+        }));
+      }
+    }, 250);
+
+    return () => window.clearInterval(interval);
+  }, [state.countdown.isRunning, state.countdown.endsAt]);
+
+  // Acciones de navegación en vivo: actualizan inmediatamente liveState + localStorage + BroadcastChannel
+  const goToSlideLive = useCallback(
+    (presentationId: string, slideIndex: number) => {
+      const targetPres = state.presentations.find((p) => p.id === presentationId);
+      const safeIdx =
+        targetPres && targetPres.slides.length > 0
+          ? Math.min(Math.max(0, slideIndex), targetPres.slides.length - 1)
+          : 0;
+      const targetSlide = targetPres?.slides[safeIdx] ?? null;
+      const targetBg =
+        targetSlide?.backgroundOverride ??
+        targetPres?.defaultBackground ??
+        PRESET_BACKGROUNDS[0];
+
+      commitLiveState(
+        buildLiveState({
+          presentation: targetPres ?? null,
+          slideIndex: safeIdx,
+          slide: targetSlide,
+          background: targetBg,
+          displayMode: 'normal',
+          logoBackground: state.live.logoBackground,
+          settings: state.settings,
+          ticker: state.ticker,
+          timer: state.countdown,
+        })
+      );
+
+      setState((prev) => ({
+        ...prev,
+        selectedPresentationId: presentationId,
+        live: {
+          ...prev.live,
+          activePresentationId: presentationId,
+          activeSlideIndex: safeIdx,
+          mode: 'normal',
+        },
+      }));
+    },
+    [state.presentations, state.live.logoBackground, state.settings, state.ticker, state.countdown, commitLiveState]
+  );
+
+  const handleNextSlide = useCallback(() => {
+    if (!livePresentation || livePresentation.slides.length === 0) return;
+    const nextIdx = Math.min(livePresentation.slides.length - 1, safeLiveSlideIndex + 1);
+    const targetSlide = livePresentation.slides[nextIdx] ?? null;
+    const targetBg =
+      targetSlide?.backgroundOverride ?? livePresentation.defaultBackground ?? PRESET_BACKGROUNDS[0];
+
+    commitLiveState(
+      buildLiveState({
+        presentation: livePresentation,
+        slideIndex: nextIdx,
+        slide: targetSlide,
+        background: targetBg,
+        displayMode: 'normal',
+        logoBackground: state.live.logoBackground,
+        settings: state.settings,
+        ticker: state.ticker,
+        timer: state.countdown,
+      })
+    );
+
+    setState((prev) => ({
+      ...prev,
+      live: {
+        ...prev.live,
+        activePresentationId: livePresentation.id,
+        activeSlideIndex: nextIdx,
+        mode: 'normal',
+      },
+    }));
+  }, [livePresentation, safeLiveSlideIndex, state.live.logoBackground, state.settings, state.ticker, state.countdown, commitLiveState]);
+
+  const handlePrevSlide = useCallback(() => {
+    if (!livePresentation || livePresentation.slides.length === 0) return;
+    const prevIdx = Math.max(0, safeLiveSlideIndex - 1);
+    const targetSlide = livePresentation.slides[prevIdx] ?? null;
+    const targetBg =
+      targetSlide?.backgroundOverride ?? livePresentation.defaultBackground ?? PRESET_BACKGROUNDS[0];
+
+    commitLiveState(
+      buildLiveState({
+        presentation: livePresentation,
+        slideIndex: prevIdx,
+        slide: targetSlide,
+        background: targetBg,
+        displayMode: 'normal',
+        logoBackground: state.live.logoBackground,
+        settings: state.settings,
+        ticker: state.ticker,
+        timer: state.countdown,
+      })
+    );
+
+    setState((prev) => ({
+      ...prev,
+      live: {
+        ...prev.live,
+        activePresentationId: livePresentation.id,
+        activeSlideIndex: prevIdx,
+        mode: 'normal',
+      },
+    }));
+  }, [livePresentation, safeLiveSlideIndex, state.live.logoBackground, state.settings, state.ticker, state.countdown, commitLiveState]);
+
+  const handleSetMode = useCallback(
+    (mode: ProjectionMode) => {
+      const current = payloadRef.current;
+      const effectiveBg = mode === 'logo' ? current.logoBackground : current.background;
+      commitLiveState({
+        ...current,
+        displayMode: mode,
+        backgroundUrl: effectiveBg.value,
+        timestamp: Date.now(),
+      });
+      setState((prev) => ({
+        ...prev,
+        live: {
+          ...prev.live,
+          mode,
+        },
+      }));
+    },
+    [commitLiveState]
+  );
+
+  // Atajos de teclado globales (ignorados dentro de campos de texto)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      // Cerrar modales con Esc
+      if (e.key === 'Escape') {
+        if (bgPickerTarget) {
+          setBgPickerTarget(null);
+          return;
+        }
+        if (dataManagerOpen) {
+          setDataManagerOpen(false);
+          return;
+        }
+        return;
+      }
+
+      if (bgPickerTarget || dataManagerOpen) return;
+
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (
+        tag === 'input' ||
+        tag === 'textarea' ||
+        tag === 'select' ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === ' ') {
+        if (activeTab === 'live' || inlineProjectionOpen) {
+          e.preventDefault();
+          handleNextSlide();
+        } else if (activeTab === 'bible' || activeTab === 'songbooks') {
+          e.preventDefault();
+          window.dispatchEvent(new CustomEvent('tfv-step', { detail: 1 }));
+        }
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'PageUp') {
+        if (activeTab === 'live' || inlineProjectionOpen) {
+          e.preventDefault();
+          handlePrevSlide();
+        } else if (activeTab === 'bible' || activeTab === 'songbooks') {
+          e.preventDefault();
+          window.dispatchEvent(new CustomEvent('tfv-step', { detail: -1 }));
+        }
+      } else if (e.key === 'n' || e.key === 'N') {
+        e.preventDefault();
+        handleSetMode('normal');
+      } else if (e.key === 'b' || e.key === 'B') {
+        e.preventDefault();
+        handleSetMode(liveState.displayMode === 'black' ? 'normal' : 'black');
+      } else if (e.key === 'c' || e.key === 'C') {
+        e.preventDefault();
+        handleSetMode(liveState.displayMode === 'clear-text' ? 'normal' : 'clear-text');
+      } else if (e.key === 'l' || e.key === 'L') {
+        e.preventDefault();
+        handleSetMode(liveState.displayMode === 'logo' ? 'normal' : 'logo');
+      } else if (e.key === 'm' || e.key === 'M') {
+        e.preventDefault();
+        setAllMuted((prev) => {
+          const next = !prev;
+          const current = payloadRef.current;
+          commitLiveState({ ...current, allMuted: next, timestamp: Date.now() });
+          showToast(next ? 'Audio y video silenciados.' : 'Audio activado.');
+          return next;
+        });
+      } else if ((e.key === 'f' || e.key === 'F') && !inlineProjectionOpen) {
+        e.preventDefault();
+        setInlineProjectionOpen(true);
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    activeTab,
+    bgPickerTarget,
+    dataManagerOpen,
+    inlineProjectionOpen,
+    handleNextSlide,
+    handlePrevSlide,
+    handleSetMode,
+    liveState.displayMode,
+    commitLiveState,
+    showToast,
+  ]);
+
+  // Abrir ventana secundaria de proyección limpia y enviarle el liveState actual al cargar
+  const handleOpenProjectionWindow = () => {
+    const projectionUrl = new URL(window.location.href);
+    projectionUrl.searchParams.set('view', 'projection');
+
+    // Garantizar que feviva_live_state está recién guardado ANTES de abrir la ventana
+    const currentLive = payloadRef.current;
+    saveLiveStateToStorage(currentLive);
+    transportRef.current?.publishState(currentLive);
+
+    try {
+      const existing = projectionWinRef.current;
+      if (existing && !existing.closed) {
+        existing.focus();
+        transportRef.current?.publishState(payloadRef.current);
+        try {
+          existing.postMessage(payloadRef.current, window.location.origin);
+        } catch {
+          // Ignorar
+        }
+        showToast('Ventana de proyección enfocada y sincronizada.');
+        return;
+      }
+
+      const win = window.open(
+        projectionUrl.toString(),
+        'TFVProjectionWindow',
+        'width=1280,height=720,menubar=no,toolbar=no,location=no,status=no,resizable=yes'
+      );
+
+      if (!win) {
+        setPopupNotice(projectionUrl.toString());
+        return;
+      }
+
+      projectionWinRef.current = win;
+      setPopupNotice(null);
+
+      const pushCurrentState = () => {
+        const latest = payloadRef.current;
+        saveLiveStateToStorage(latest);
+        transportRef.current?.publishState(latest);
+        try {
+          if (!win.closed) {
+            win.postMessage(latest, window.location.origin);
+          }
+        } catch {
+          // Ignorar
+        }
+      };
+
+      try {
+        win.addEventListener('load', pushCurrentState, { once: true });
+      } catch {
+        // Ignorar si el navegador restringe acceso cross-window
+      }
+
+      window.setTimeout(pushCurrentState, 100);
+      window.setTimeout(pushCurrentState, 300);
+      window.setTimeout(pushCurrentState, 700);
+      showToast('Ventana de proyección abierta y sincronizada.');
+    } catch {
+      setPopupNotice(projectionUrl.toString());
+    }
+  };
+
+  // Gestión de presentaciones
+  const handleCreatePresentation = () => {
+    const newPres: Presentation = {
+      id: generateId('pres'),
+      title: 'Nueva Canción o Bloque',
+      category: 'cancion',
+      author: '',
+      defaultBackground: PRESET_BACKGROUNDS[0],
+      slides: [
+        {
+          id: generateId('slide'),
+          label: 'Estrofa 1',
+          text: 'Escribe aquí la letra o mensaje\nque deseas proyectar.',
+          fontSize: state.settings.defaultFontSize,
+          fontFamily: state.settings.defaultFontFamily,
+          align: 'center',
+        },
+      ],
+      updatedAt: new Date().toISOString(),
+    };
+    setState((prev) => ({
+      ...prev,
+      presentations: [newPres, ...prev.presentations],
+      selectedPresentationId: newPres.id,
+    }));
+    setActiveTab('editor');
+  };
+
+  const handleSavePresentation = (updated: Presentation) => {
+    setState((prev) => ({
+      ...prev,
+      presentations: prev.presentations.map((p) => (p.id === updated.id ? updated : p)),
+    }));
+  };
+
+  const handleDuplicatePresentation = (id: string) => {
+    const original = state.presentations.find((p) => p.id === id);
+    if (!original) return;
+    const copy: Presentation = {
+      ...original,
+      id: generateId('pres'),
+      title: `${original.title} (Copia)`,
+      slides: original.slides.map((s) => ({ ...s, id: generateId('slide') })),
+      updatedAt: new Date().toISOString(),
+    };
+    setState((prev) => ({
+      ...prev,
+      presentations: [copy, ...prev.presentations],
+      selectedPresentationId: copy.id,
+    }));
+    showToast(`Duplicado: ${copy.title}`);
+  };
+
+  const handleDeletePresentation = (id: string) => {
+    setState((prev) => {
+      if (prev.presentations.length <= 1) return prev;
+      const remaining = prev.presentations.filter((p) => p.id !== id);
+      const nextSelected =
+        prev.selectedPresentationId === id ? remaining[0].id : prev.selectedPresentationId;
+      const nextActive =
+        prev.live.activePresentationId === id ? remaining[0].id : prev.live.activePresentationId;
+      return {
+        ...prev,
+        presentations: remaining,
+        selectedPresentationId: nextSelected,
+        live: {
+          ...prev.live,
+          activePresentationId: nextActive,
+          activeSlideIndex: prev.live.activePresentationId === id ? 0 : prev.live.activeSlideIndex,
+        },
+      };
+    });
+  };
+
+  // Logo del águila (carga de archivo local)
+  const handleUploadLogo = async (file: File) => {
+    try {
+      const dataUrl = await readImageAsDataUrl(file, 512, 0.9);
+      setState((prev) => ({
+        ...prev,
+        settings: {
+          ...prev.settings,
+          logoUrl: dataUrl,
+          isCustomLogo: true,
+        },
+      }));
+      showToast('Logo del águila actualizado.');
+    } catch {
+      showToast('No se pudo cargar el archivo de logo.');
+    }
+  };
+
+  const handleResetLogo = () => {
+    setState((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        logoUrl: DEFAULT_EAGLE_LOGO_URL,
+        isCustomLogo: false,
+      },
+    }));
+    showToast('Se restauró el logo del águila inicial.');
+  };
+
+  // Gestión de fondos
+  const currentBgForPicker = useMemo<SlideBackground>(() => {
+    if (!bgPickerTarget) return PRESET_BACKGROUNDS[0];
+    if (bgPickerTarget.scope === 'logo') return state.live.logoBackground;
+    const pres = state.presentations.find((p) => p.id === bgPickerTarget.presentationId);
+    if (!pres) return PRESET_BACKGROUNDS[0];
+    if (bgPickerTarget.scope === 'slide') {
+      const slide = pres.slides.find((s) => s.id === bgPickerTarget.slideId);
+      return slide?.backgroundOverride ?? pres.defaultBackground;
+    }
+    return pres.defaultBackground;
+  }, [bgPickerTarget, state.presentations, state.live.logoBackground]);
+
+  const handleSelectBackgroundFromPicker = (bg: SlideBackground) => {
+    if (!bgPickerTarget) return;
+    if (bgPickerTarget.scope === 'logo') {
+      setState((prev) => ({
+        ...prev,
+        live: {
+          ...prev.live,
+          logoBackground: bg,
+        },
+      }));
+      return;
+    }
+
+    setState((prev) => ({
+      ...prev,
+      presentations: prev.presentations.map((p) => {
+        if (p.id !== bgPickerTarget.presentationId) return p;
+        if (bgPickerTarget.scope === 'presentation') {
+          return { ...p, defaultBackground: bg, updatedAt: new Date().toISOString() };
+        }
+        return {
+          ...p,
+          slides: p.slides.map((s) =>
+            s.id === bgPickerTarget.slideId ? { ...s, backgroundOverride: bg } : s
+          ),
+          updatedAt: new Date().toISOString(),
+        };
+      }),
+    }));
+  };
+
+  const handleAddCustomBackground = (bg: SlideBackground) => {
+    setState((prev) => ({
+      ...prev,
+      customBackgrounds: [bg, ...prev.customBackgrounds],
+    }));
+  };
+
+  const handleDeleteCustomBackground = (id: string) => {
+    const target = state.customBackgrounds.find((b) => b.id === id);
+    if (target?.mediaId) {
+      deleteMediaFile(target.mediaId);
+    }
+    setState((prev) => ({
+      ...prev,
+      customBackgrounds: prev.customBackgrounds.filter((b) => b.id !== id),
+    }));
+  };
+
+  // Avisos en movimiento (Ticker)
+  const handleUpdateTicker = (patch: Partial<TickerConfig>) => {
+    setState((prev) => ({
+      ...prev,
+      ticker: { ...prev.ticker, ...patch },
+    }));
+  };
+
+  // Cuenta regresiva
+  const handleUpdateCountdown = (patch: Partial<CountdownConfig>) => {
+    setState((prev) => ({
+      ...prev,
+      countdown: { ...prev.countdown, ...patch },
+    }));
+  };
+
+  const handleStartCountdown = () => {
+    setState((prev) => {
+      const remaining =
+        prev.countdown.remainingSeconds > 0
+          ? prev.countdown.remainingSeconds
+          : prev.countdown.durationSeconds;
+      const now = Date.now();
+      return {
+        ...prev,
+        countdown: {
+          ...prev.countdown,
+          remainingSeconds: remaining,
+          endsAt: now + remaining * 1000,
+          isRunning: true,
+        },
+      };
+    });
+  };
+
+  const handlePauseCountdown = () => {
+    const currentRemaining = getEffectiveRemainingSeconds(state.countdown, Date.now());
+    setState((prev) => ({
+      ...prev,
+      countdown: {
+        ...prev.countdown,
+        remainingSeconds: currentRemaining,
+        endsAt: null,
+        isRunning: false,
+      },
+    }));
+  };
+
+  const handleResetCountdown = (newDurationSeconds?: number) => {
+    setState((prev) => {
+      const duration = newDurationSeconds ?? prev.countdown.durationSeconds;
+      return {
+        ...prev,
+        countdown: {
+          ...prev.countdown,
+          durationSeconds: duration,
+          remainingSeconds: duration,
+          endsAt: null,
+          isRunning: false,
+        },
+      };
+    });
+  };
+
+  // Biblia RV1960 (híbrido localStorage / IndexedDB)
+  const handleImportBible = async (dataset: BibleDataset) => {
+    const stored = await saveBibleDatasetHybrid(dataset);
+    setBible(stored);
+    const location =
+      stored.storageBackend === 'indexedDB'
+        ? 'IndexedDB'
+        : stored.storageBackend === 'localStorage'
+          ? 'localStorage'
+          : 'esta sesión';
+    showToast(`Biblia importada (${location}): ${stored.fileName || stored.name}`);
+  };
+
+  const handleClearBible = async () => {
+    await clearBibleDatasetHybrid();
+    clearSavedBible();
+    setBible(null);
+    showToast('Datos de Biblia eliminados.');
+  };
+
+  const handleReloadPublicBible = async (): Promise<boolean> => {
+    setIsLoadingPublicBible(true);
+    try {
+      const dataset = await fetchPublicRv1960();
+      if (!dataset) {
+        showToast('No se pudo cargar /rv1960.json.');
+        return false;
+      }
+      const stored = await saveBibleDatasetHybrid({
+        ...dataset,
+        fileName: 'rv1960.json',
+      });
+      setBible(stored);
+      showToast(`Biblia cargada desde /rv1960.json (${stored.totalVerses ?? 0} vers.).`);
+      return true;
+    } finally {
+      setIsLoadingPublicBible(false);
+    }
+  };
+
+  const handleResetBible = () => {
+    void saveBibleDatasetHybrid({
+      ...RV1960_SAMPLE,
+      fileName: 'muestra-rv1960.json',
+      loadedAt: Date.now(),
+    }).then((stored) => {
+      setBible(stored);
+      showToast('Se cargó la muestra rápida RV1960.');
+    });
+  };
+
+  // Cancioneros (híbrido localStorage / IndexedDB)
+  const handleImportSongbooks = async (dataset: SongbookDataset) => {
+    const stored = await saveSongbookDatasetHybrid(dataset);
+    setSongbooks(stored);
+    const location =
+      stored.storageBackend === 'indexedDB'
+        ? 'IndexedDB'
+        : stored.storageBackend === 'localStorage'
+          ? 'localStorage'
+          : 'esta sesión';
+    showToast(`Cancioneros importados (${location}): ${stored.totalSongs} canciones.`);
+  };
+
+  const handleClearSongbooks = async () => {
+    await clearSongbookDatasetHybrid();
+    setSongbooks(null);
+    showToast('Datos de cancioneros eliminados.');
+  };
+
+  const handleLoadQuickSample = async () => {
+    const [storedBible, storedSongbooks] = await Promise.all([
+      saveBibleDatasetHybrid({
+        ...RV1960_SAMPLE,
+        fileName: 'muestra-rv1960.json',
+        loadedAt: Date.now(),
+      }),
+      saveSongbookDatasetHybrid({
+        ...SONGBOOKS_SAMPLE,
+        loadedAt: Date.now(),
+      }),
+    ]);
+    setBible(storedBible);
+    setSongbooks(storedSongbooks);
+    showToast('Muestra rápida de Biblia RV1960 y Cancioneros cargada.');
+  };
+
+  const handleCreatePresentationFromBible = (
+    newPres: Presentation,
+    goLiveNow: boolean
+  ) => {
+    setState((prev) => ({
+      ...prev,
+      presentations: [newPres, ...prev.presentations],
+      selectedPresentationId: newPres.id,
+      live: goLiveNow
+        ? {
+            ...prev.live,
+            activePresentationId: newPres.id,
+            activeSlideIndex: 0,
+            mode: 'normal',
+          }
+        : prev.live,
+    }));
+    if (goLiveNow) {
+      setActiveTab('live');
+      showToast(`Proyectando: ${newPres.title}`);
+    }
+  };
+
+  // Proyectar un versículo único en vivo inmediatamente a través de liveState
+  const handleProjectVerseLive = (slide: SlideItem, title: string) => {
+    const quickId = 'pres-biblia-en-vivo';
+    const existing = state.presentations.find((p) => p.id === quickId);
+    const updatedQuick: Presentation = {
+      id: quickId,
+      title: `Lectura: ${title}`,
+      category: 'biblia',
+      author: bible?.abbreviation || bible?.version || 'RV1960',
+      defaultBackground: existing?.defaultBackground ?? PRESET_BACKGROUNDS[1],
+      slides: [slide],
+      updatedAt: new Date().toISOString(),
+    };
+
+    commitLiveState(
+      buildLiveState({
+        presentation: updatedQuick,
+        slideIndex: 0,
+        slide,
+        background: updatedQuick.defaultBackground,
+        displayMode: 'normal',
+        logoBackground: state.live.logoBackground,
+        settings: state.settings,
+        ticker: state.ticker,
+        timer: state.countdown,
+        titleOverride: updatedQuick.title,
+        referenceOverride: title,
+        allMuted,
+        nextItem: computedNextItem,
+      })
+    );
+
+    setState((prev) => {
+      const hasQuick = prev.presentations.some((p) => p.id === quickId);
+      const presentations = hasQuick
+        ? prev.presentations.map((p) => (p.id === quickId ? updatedQuick : p))
+        : [updatedQuick, ...prev.presentations];
+
+      return {
+        ...prev,
+        presentations,
+        live: {
+          ...prev.live,
+          activePresentationId: quickId,
+          activeSlideIndex: 0,
+          mode: 'normal',
+        },
+      };
+    });
+    showToast(`Proyectando: ${title}`);
+  };
+
+  // Proyectar una estrofa o título de cancionero en vivo inmediatamente a través de liveState
+  const handleProjectSongSlideLive = (
+    slide: SlideItem,
+    title: string,
+    author?: string
+  ) => {
+    const quickId = 'pres-cancionero-en-vivo';
+    const existing = state.presentations.find((p) => p.id === quickId);
+    const updatedQuick: Presentation = {
+      id: quickId,
+      title,
+      category: 'cancion',
+      author,
+      defaultBackground: existing?.defaultBackground ?? PRESET_BACKGROUNDS[0],
+      slides: [slide],
+      updatedAt: new Date().toISOString(),
+    };
+
+    commitLiveState(
+      buildLiveState({
+        presentation: updatedQuick,
+        slideIndex: 0,
+        slide,
+        background: updatedQuick.defaultBackground,
+        displayMode: 'normal',
+        logoBackground: state.live.logoBackground,
+        settings: state.settings,
+        ticker: state.ticker,
+        timer: state.countdown,
+        titleOverride: title,
+        referenceOverride: slide.label,
+        allMuted,
+        nextItem: computedNextItem,
+      })
+    );
+
+    setState((prev) => {
+      const hasQuick = prev.presentations.some((p) => p.id === quickId);
+      const presentations = hasQuick
+        ? prev.presentations.map((p) => (p.id === quickId ? updatedQuick : p))
+        : [updatedQuick, ...prev.presentations];
+
+      return {
+        ...prev,
+        presentations,
+        live: {
+          ...prev.live,
+          activePresentationId: quickId,
+          activeSlideIndex: 0,
+          mode: 'normal',
+        },
+      };
+    });
+    showToast(`Proyectando: ${title}`);
+  };
+
+  // Cola de servicio (Rundown)
+  const handleAddRundownItem = (item: RundownItem) => {
+    setState((prev) => ({
+      ...prev,
+      rundown: [...prev.rundown, item],
+    }));
+    showToast(`Agregado a la cola: ${item.title}`);
+  };
+
+  const handleAddPresentationToRundown = (presentation: Presentation) => {
+    const item: RundownItem = {
+      id: generateId('run'),
+      type: presentation.category === 'biblia' ? 'bible' : presentation.category === 'anuncio' ? 'announcement' : 'presentation',
+      title: presentation.title,
+      subtitle: `${presentation.slides.length} ${presentation.slides.length === 1 ? 'diap.' : 'diaps.'}`,
+      presentationId: presentation.id,
+      slideIndex: 0,
+      createdAt: new Date().toISOString(),
+    };
+    setState((prev) => ({
+      ...prev,
+      rundown: [...prev.rundown, item],
+    }));
+    showToast(`Agregado a la cola: ${presentation.title}`);
+  };
+
+  const handleMoveRundownItem = (fromIndex: number, toIndex: number) => {
+    setState((prev) => {
+      if (
+        fromIndex < 0 ||
+        toIndex < 0 ||
+        fromIndex >= prev.rundown.length ||
+        toIndex >= prev.rundown.length
+      ) {
+        return prev;
+      }
+      const copy = [...prev.rundown];
+      const [moved] = copy.splice(fromIndex, 1);
+      copy.splice(toIndex, 0, moved);
+      return { ...prev, rundown: copy };
+    });
+  };
+
+  const handleRemoveRundownItem = (id: string) => {
+    setState((prev) => ({
+      ...prev,
+      rundown: prev.rundown.filter((item) => item.id !== id),
+    }));
+  };
+
+  const handleClearRundown = () => {
+    setState((prev) => ({ ...prev, rundown: [] }));
+    showToast('Cola de servicio vaciada.');
+  };
+
+  const handleLaunchRundownItem = (item: RundownItem) => {
+    // 1. Si apunta a una presentación existente en librería
+    if (item.presentationId) {
+      const exists = state.presentations.some((p) => p.id === item.presentationId);
+      if (exists) {
+        goToSlideLive(item.presentationId, item.slideIndex ?? 0);
+        showToast(`En vivo: ${item.title}`);
+        return;
+      }
+    }
+
+    // 2. Si es un pasaje o aviso autocontenido, creamos/reemplazamos un bloque temporal proyectable
+    if (item.slides && item.slides.length > 0) {
+      const targetId = `pres-cola-${item.id}`;
+      const pres: Presentation = {
+        id: targetId,
+        title: item.title,
+        category: item.type === 'bible' ? 'biblia' : 'anuncio',
+        author: item.subtitle,
+        defaultBackground: item.background ?? PRESET_BACKGROUNDS[item.type === 'bible' ? 1 : 2],
+        slides: item.slides,
+        updatedAt: new Date().toISOString(),
+      };
+      const firstSlide = pres.slides[0] ?? null;
+
+      commitLiveState(
+        buildLiveState({
+          presentation: pres,
+          slideIndex: 0,
+          slide: firstSlide,
+          background: firstSlide?.backgroundOverride ?? pres.defaultBackground,
+          displayMode: 'normal',
+          logoBackground: state.live.logoBackground,
+          settings: state.settings,
+          ticker: state.ticker,
+          timer: state.countdown,
+        })
+      );
+
+      setState((prev) => {
+        const exists = prev.presentations.some((p) => p.id === targetId);
+        const presentations = exists
+          ? prev.presentations.map((p) => (p.id === targetId ? pres : p))
+          : [pres, ...prev.presentations];
+
+        return {
+          ...prev,
+          presentations,
+          selectedPresentationId: targetId,
+          live: {
+            ...prev.live,
+            activePresentationId: targetId,
+            activeSlideIndex: 0,
+            mode: 'normal',
+          },
+        };
+      });
+      showToast(`En vivo: ${item.title}`);
+      return;
+    }
+
+    // 3. Si es un ítem multimedia o página PDF de la cola
+    if (item.type === 'media' && item.mediaAssetId) {
+      const asset = (state.mediaAssets ?? []).find((a) => a.id === item.mediaAssetId);
+      if (!asset) {
+        showToast('No se encontró el archivo multimedia en esta sesión.');
+        return;
+      }
+      if (asset.kind === 'image') {
+        handleProjectImage(asset);
+      } else if (asset.kind === 'video') {
+        handleProjectVideo(asset);
+      } else if (asset.kind === 'audio') {
+        handleSelectAudio(asset, true);
+      } else if (asset.kind === 'pdf') {
+        handleProjectPdfPage(asset, item.pdfPageIndex ?? 0);
+      }
+    }
+  };
+
+  // Manejadores de Multimedia (Fotos, Video, Audio en paralelo y PDF)
+  const handleToggleMuteAll = useCallback(() => {
+    setAllMuted((prev) => {
+      const next = !prev;
+      const current = payloadRef.current;
+      commitLiveState({ ...current, allMuted: next, timestamp: Date.now() });
+      showToast(next ? 'Audio y video silenciados.' : 'Audio activado.');
+      return next;
+    });
+  }, [commitLiveState, showToast]);
+
+  const handleAddMediaAsset = (asset: MediaAsset) => {
+    setState((prev) => ({
+      ...prev,
+      mediaAssets: [asset, ...(prev.mediaAssets ?? [])],
+    }));
+  };
+
+  const handleDeleteMediaAsset = (id: string) => {
+    setState((prev) => ({
+      ...prev,
+      mediaAssets: (prev.mediaAssets ?? []).filter((a) => a.id !== id),
+    }));
+    showToast('Archivo multimedia eliminado.');
+  };
+
+  const handleProjectImage = (asset: MediaAsset) => {
+    if (!asset.mediaId) return;
+    const bg: SlideBackground = {
+      id: `bg-media-${asset.id}`,
+      name: asset.name,
+      type: 'image',
+      value: '',
+      mediaId: asset.mediaId,
+      scrimOpacity: 0,
+      isCustom: true,
+    };
+    const slide: SlideItem = {
+      id: `media:${asset.id}:image`,
+      label: asset.name,
+      text: '',
+    };
+    commitLiveState(
+      buildLiveState({
+        presentation: null,
+        slideIndex: 0,
+        slide,
+        background: bg,
+        displayMode: 'normal',
+        logoBackground: state.live.logoBackground,
+        settings: state.settings,
+        ticker: state.ticker,
+        timer: state.countdown,
+        titleOverride: asset.name,
+        referenceOverride: 'Foto',
+        mediaKind: 'image',
+        video: null,
+        pdfPage: null,
+        allMuted,
+      })
+    );
+    showToast(`Proyectando foto: ${asset.name}`);
+  };
+
+  const handleUseImageAsBackground = (asset: MediaAsset) => {
+    if (!asset.mediaId) return;
+    const bg: SlideBackground = {
+      id: `bg-media-${asset.id}`,
+      name: asset.name,
+      type: 'image',
+      value: '',
+      mediaId: asset.mediaId,
+      scrimOpacity: 0.42,
+      isCustom: true,
+    };
+    setState((prev) => ({
+      ...prev,
+      customBackgrounds: [bg, ...prev.customBackgrounds.filter((b) => b.id !== bg.id)],
+      presentations: prev.presentations.map((p) =>
+        p.id === prev.live.activePresentationId ? { ...p, defaultBackground: bg } : p
+      ),
+    }));
+    showToast(`Fondo actualizado: ${asset.name}`);
+  };
+
+  const handleProjectVideo = (asset: MediaAsset) => {
+    if (!asset.mediaId) return;
+    const bg: SlideBackground = {
+      id: `bg-media-${asset.id}`,
+      name: asset.name,
+      type: 'video',
+      value: '',
+      mediaId: asset.mediaId,
+      scrimOpacity: 0,
+      isCustom: true,
+    };
+    const video: VideoPlaybackState = {
+      mediaId: asset.mediaId,
+      name: asset.name,
+      isPlaying: true,
+      isLooping: true,
+      volume: 0.85,
+      isMuted: false,
+      currentTime: 0,
+      duration: asset.duration ?? 0,
+      seekNonce: Date.now(),
+      seekTarget: 0,
+    };
+    const slide: SlideItem = {
+      id: `media:${asset.id}:video`,
+      label: asset.name,
+      text: '',
+    };
+    commitLiveState(
+      buildLiveState({
+        presentation: null,
+        slideIndex: 0,
+        slide,
+        background: bg,
+        displayMode: 'normal',
+        logoBackground: state.live.logoBackground,
+        settings: state.settings,
+        ticker: state.ticker,
+        timer: state.countdown,
+        titleOverride: asset.name,
+        referenceOverride: 'Video',
+        mediaKind: 'video',
+        video,
+        pdfPage: null,
+        allMuted,
+      })
+    );
+    showToast(`Reproduciendo video en proyector: ${asset.name}`);
+  };
+
+  const handleUpdateVideoState = (patch: Partial<VideoPlaybackState>) => {
+    const current = payloadRef.current;
+    if (!current.video) return;
+    commitLiveState({
+      ...current,
+      video: { ...current.video, ...patch },
+      timestamp: Date.now(),
+    });
+  };
+
+  const handleRestartVideo = () => {
+    const current = payloadRef.current;
+    if (!current.video) return;
+    commitLiveState({
+      ...current,
+      video: {
+        ...current.video,
+        isPlaying: true,
+        currentTime: 0,
+        seekTarget: 0,
+        seekNonce: Date.now(),
+      },
+      timestamp: Date.now(),
+    });
+  };
+
+  const handleSelectAudio = (asset: MediaAsset, autoplay: boolean) => {
+    if (!asset.mediaId) return;
+    setAudioState((prev) => ({
+      ...prev,
+      mediaId: asset.mediaId!,
+      name: asset.name,
+      isPlaying: autoplay,
+      currentTime: prev.mediaId === asset.mediaId ? prev.currentTime : 0,
+      duration: asset.duration ?? prev.duration,
+    }));
+    showToast(autoplay ? `Audio reproduciendo: ${asset.name}` : `Audio cargado: ${asset.name}`);
+  };
+
+  const handleUpdateAudioState = (patch: Partial<AudioPlaybackState>) => {
+    setAudioState((prev) => ({ ...prev, ...patch }));
+  };
+
+  const handleSeekAudio = (timeSec: number) => {
+    const el = audioElRef.current;
+    if (el) {
+      try {
+        el.currentTime = Math.max(0, timeSec);
+      } catch {
+        // Ignorar si aún no cargaron metadatos
+      }
+    }
+    setAudioState((prev) => ({ ...prev, currentTime: timeSec }));
+  };
+
+  const handleRestartAudio = () => {
+    handleSeekAudio(0);
+    setAudioState((prev) => ({ ...prev, isPlaying: true }));
+  };
+
+  const handleProjectPdfPage = (asset: MediaAsset, pageIndex: number) => {
+    const pages = asset.pdfPageMediaIds ?? [];
+    if (pages.length === 0) return;
+    const safeIdx = Math.max(0, Math.min(pageIndex, pages.length - 1));
+    const pageMediaId = pages[safeIdx];
+    const nextIdx = safeIdx + 1;
+
+    const bg: SlideBackground = {
+      id: `bg-pdf-${asset.id}-${safeIdx}`,
+      name: `${asset.name} (Pág. ${safeIdx + 1})`,
+      type: 'image',
+      value: '',
+      mediaId: pageMediaId,
+      scrimOpacity: 0,
+      isCustom: true,
+    };
+
+    const slide: SlideItem = {
+      id: `media:${asset.id}:page:${safeIdx}`,
+      label: `${asset.name} · Pág. ${safeIdx + 1}`,
+      text: '',
+    };
+
+    const nextInfo: NextPreviewInfo | null =
+      nextIdx < pages.length
+        ? {
+            label: `${asset.name} — Pág. ${nextIdx + 1}`,
+            text: `Página ${nextIdx + 1} de ${pages.length}`,
+            kind: 'pdf',
+            subtitle: asset.name,
+            background: {
+              id: `bg-pdf-${asset.id}-${nextIdx}`,
+              name: `${asset.name} (Pág. ${nextIdx + 1})`,
+              type: 'image',
+              value: '',
+              mediaId: pages[nextIdx],
+              scrimOpacity: 0,
+            },
+          }
+        : null;
+
+    setExternalNextItem(nextInfo);
+
+    commitLiveState(
+      buildLiveState({
+        presentation: null,
+        slideIndex: safeIdx,
+        slide,
+        background: bg,
+        displayMode: 'normal',
+        logoBackground: state.live.logoBackground,
+        settings: state.settings,
+        ticker: state.ticker,
+        timer: state.countdown,
+        titleOverride: asset.name,
+        referenceOverride: `Página ${safeIdx + 1} de ${pages.length}`,
+        mediaKind: 'pdf',
+        video: null,
+        pdfPage: {
+          assetId: asset.id,
+          name: asset.name,
+          pageIndex: safeIdx,
+          pageCount: pages.length,
+          mediaId: pageMediaId,
+        },
+        allMuted,
+        nextItem: nextInfo,
+      })
+    );
+    showToast(`Proyectando PDF: ${asset.name} (Pág. ${safeIdx + 1}/${pages.length})`);
+  };
+
+  const handleAddAnnouncementToRundown = (title: string, text: string, goLiveNow: boolean) => {
+    const newItem: RundownItem = {
+      id: generateId('run'),
+      type: 'announcement',
+      title,
+      subtitle: 'Aviso',
+      slides: [
+        {
+          id: generateId('aviso'),
+          label: title,
+          text,
+          subtitle: state.settings.churchName,
+          fontFamily: 'sans',
+          fontSize: 44,
+          align: 'center',
+        },
+      ],
+      background: PRESET_BACKGROUNDS[2],
+      createdAt: new Date().toISOString(),
+    };
+    setState((prev) => ({
+      ...prev,
+      rundown: [...prev.rundown, newItem],
+    }));
+    if (goLiveNow) {
+      handleLaunchRundownItem(newItem);
+    } else {
+      showToast(`Aviso agregado a la cola: ${title}`);
+    }
+  };
+
+  // Backup JSON Export / Import (completo: cola, ajustes, avisos, fondos y referencias cargadas)
+  const handleExportBackup = () => {
+    exportBackupJson(state, { bible, songbooks });
+    showToast('Respaldo completo descargado (.json).');
+  };
+
+  const handleImportBackup = async (file: File): Promise<{ ok: boolean; message: string }> => {
+    try {
+      const text = await file.text();
+      const parsed = parseFullBackupJson(text);
+      if (!parsed) {
+        return {
+          ok: false,
+          message: 'El archivo JSON no contiene un respaldo válido de Tabernáculo Fe Viva.',
+        };
+      }
+      setState(parsed.state);
+      const restoredParts: string[] = [
+        `${parsed.state.presentations.length} presentaciones`,
+        `${parsed.state.rundown.length} en cola`,
+      ];
+
+      if (parsed.bible) {
+        const stored = await saveBibleDatasetHybrid(parsed.bible);
+        setBible(stored);
+        restoredParts.push(`Biblia (${stored.books.length} libros)`);
+      }
+      if (parsed.songbooks) {
+        const stored = await saveSongbookDatasetHybrid(parsed.songbooks);
+        setSongbooks(stored);
+        restoredParts.push(`${stored.totalSongs} canciones`);
+      }
+
+      showToast('Respaldo restaurado correctamente.');
+      return {
+        ok: true,
+        message: `Respaldo restaurado: ${restoredParts.join(' · ')}.`,
+      };
+    } catch {
+      return {
+        ok: false,
+        message: 'No se pudo leer el archivo JSON seleccionado.',
+      };
+    }
+  };
+
+  const handleUpdateSettings = (patch: Partial<AppSettings>) => {
+    setState((prev) => ({
+      ...prev,
+      settings: { ...prev.settings, ...patch },
+    }));
+  };
+
+  const handleRestoreDefaults = () => {
+    const fresh = createInitialState();
+    setState(fresh);
+  };
+
+  const pickerTitle =
+    bgPickerTarget?.scope === 'logo'
+      ? 'Fondo para el modo Logo / Fondo'
+      : bgPickerTarget?.scope === 'slide'
+        ? 'Fondo individual de la diapositiva'
+        : 'Fondo de la presentación';
+
+  const hasAnyDatasetLoaded = Boolean(bible || songbooks);
+  const showFirstRunBanner =
+    datasetsHydrated && !hasAnyDatasetLoaded && !dismissedWelcomeBanner;
+
+  return (
+    <div className="h-screen w-screen flex flex-col bg-[#0A192F] text-slate-100 overflow-hidden">
+      <Header
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        settings={state.settings}
+        hasAnyDatasetLoaded={hasAnyDatasetLoaded}
+        allMuted={allMuted}
+        onToggleMuteAll={handleToggleMuteAll}
+        onUploadLogo={handleUploadLogo}
+        onOpenDataManager={() => setDataManagerOpen(true)}
+        onOpenProjectionWindow={handleOpenProjectionWindow}
+      />
+
+      {/* Elemento de audio persistente en la consola para reproducción paralela */}
+      <audio
+        ref={audioElRef}
+        src={audioSrc || undefined}
+        onTimeUpdate={(e) =>
+          setAudioState((prev) => ({
+            ...prev,
+            currentTime: e.currentTarget.currentTime,
+            duration: Number.isFinite(e.currentTarget.duration)
+              ? e.currentTarget.duration
+              : prev.duration,
+          }))
+        }
+        onEnded={() => {
+          if (!audioState.isLooping) {
+            setAudioState((prev) => ({ ...prev, isPlaying: false, currentTime: 0 }));
+          }
+        }}
+        className="hidden"
+      />
+
+      {/* Navegación compacta para pantallas móviles/tablets */}
+      <div className="md:hidden shrink-0 grid grid-cols-6 border-b border-white/10 bg-[#071222]">
+        {MOBILE_TABS.map((tab) => {
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`py-2.5 text-[10px] font-medium cursor-pointer transition-colors whitespace-nowrap ${
+                active
+                  ? 'text-[#F3D06B] border-b-2 border-[#D4AF37]'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Aviso inicial cuando aún no hay archivos JSON cargados */}
+      {showFirstRunBanner && (
+        <div className="shrink-0 px-5 py-2.5 bg-[#112240] border-b border-[#D4AF37]/45 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2.5 text-slate-100 min-w-0">
+            <Database className="w-4 h-4 text-[#F3D06B] shrink-0" />
+            <span>
+              Aún no has cargado tus archivos <span className="font-[family-name:var(--font-mono)] text-[#F3D06B]">.json</span> de Biblia RV1960 ni Cancioneros. Impórtalos desde Datos / JSON para empezar.
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setDataManagerOpen(true)}
+              className="px-3 py-1.5 font-semibold text-[#0A192F] bg-[#D4AF37] hover:bg-[#F3D06B] rounded-md cursor-pointer whitespace-nowrap"
+            >
+              Importar JSON
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                void handleLoadQuickSample();
+              }}
+              className="px-3 py-1.5 font-medium text-[#F3D06B] bg-[#0A192F] hover:bg-[#1A3158] border border-[#D4AF37]/35 rounded-md cursor-pointer whitespace-nowrap"
+            >
+              Cargar muestra rápida
+            </button>
+            <button
+              type="button"
+              onClick={() => setDismissedWelcomeBanner(true)}
+              className="p-1 text-slate-400 hover:text-white cursor-pointer"
+              aria-label="Ocultar aviso inicial"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Aviso discreto si el navegador bloqueó el popup de la segunda ventana */}
+      {popupNotice && (
+        <div className="shrink-0 px-5 py-2.5 bg-[#112240] border-b border-[#D4AF37]/50 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <p className="text-slate-100">
+            El navegador bloqueó la ventana emergente de proyección. Ábrela manualmente en una pestaña nueva o usa la vista limpia en pantalla completa.
+          </p>
+          <div className="flex items-center gap-2">
+            <a
+              href={popupNotice}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 font-semibold text-[#071222] bg-[#D4AF37] hover:bg-[#F3D06B] rounded-md"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              <span>Abrir pestaña</span>
+            </a>
+            <button
+              type="button"
+              onClick={() => {
+                setPopupNotice(null);
+                setInlineProjectionOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 font-medium text-white bg-[#0A192F] hover:bg-[#1A3158] border border-white/15 rounded-md cursor-pointer"
+            >
+              <Maximize2 className="w-3.5 h-3.5 text-[#F3D06B]" />
+              <span>Pantalla completa aquí</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setPopupNotice(null)}
+              className="p-1 text-slate-400 hover:text-white cursor-pointer"
+              aria-label="Cerrar aviso"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Aviso de cuota llena en localStorage si aplica */}
+      {quotaWarning && (
+        <div className="shrink-0 px-5 py-2 bg-amber-950/80 border-b border-amber-500/40 text-xs text-amber-100 flex items-center justify-between gap-3">
+          <span>{quotaWarning}</span>
+          <button
+            type="button"
+            onClick={handleExportBackup}
+            className="font-semibold text-[#F3D06B] underline whitespace-nowrap cursor-pointer"
+          >
+            Exportar JSON
+          </button>
+        </div>
+      )}
+
+      {/* Contenido principal según pestaña */}
+      <main className="flex-1 flex min-h-0 overflow-hidden">
+        {activeTab === 'live' && (
+          <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-y-auto lg:overflow-hidden">
+            <LibrarySidebar
+              presentations={state.presentations}
+              selectedId={selectedPresentation?.id ?? null}
+              activeLiveId={liveState.activePresentationId}
+              sidebarMode={sidebarMode}
+              onSidebarModeChange={setSidebarMode}
+              rundown={state.rundown}
+              onAddPresentationToRundown={handleAddPresentationToRundown}
+              onLaunchRundownItem={handleLaunchRundownItem}
+              onMoveRundownItem={handleMoveRundownItem}
+              onRemoveRundownItem={handleRemoveRundownItem}
+              onAddAnnouncementToRundown={handleAddAnnouncementToRundown}
+              onClearRundown={handleClearRundown}
+              onGoToBible={() => setActiveTab('bible')}
+              onGoToSongbooks={() => setActiveTab('songbooks')}
+              onSelect={(id) => goToSlideLive(id, 0)}
+              onCreateNew={handleCreatePresentation}
+              onDuplicate={handleDuplicatePresentation}
+              onDelete={handleDeletePresentation}
+            />
+
+            <SlideGrid
+              presentation={selectedPresentation}
+              activeLivePresentationId={liveState.activePresentationId}
+              activeSlideId={liveState.activeSlideId}
+              activeSlideIndex={safeLiveSlideIndex}
+              liveMode={liveState.displayMode}
+              logoBackground={liveState.logoBackground}
+              settings={liveState.settings}
+              onSelectSlideLive={goToSlideLive}
+              onPrevSlide={handlePrevSlide}
+              onNextSlide={handleNextSlide}
+              onOpenEditor={() => setActiveTab('editor')}
+              onOpenBackgroundPicker={() => {
+                if (selectedPresentation) {
+                  setBgPickerTarget({
+                    scope: 'presentation',
+                    presentationId: selectedPresentation.id,
+                  });
+                }
+              }}
+              onAddToRundown={handleAddPresentationToRundown}
+              onCreateNew={handleCreatePresentation}
+            />
+
+            <ControlPanel
+              liveSlide={liveState.slide}
+              liveBackground={liveState.background}
+              nextSlide={nextSlide}
+              nextBackground={nextBackground}
+              nextItem={computedNextItem}
+              mediaKind={liveState.mediaKind ?? 'slide'}
+              videoState={liveState.video ?? null}
+              allMuted={allMuted}
+              mode={liveState.displayMode}
+              logoBackground={liveState.logoBackground}
+              settings={liveState.settings}
+              ticker={liveState.ticker}
+              countdown={liveState.timer}
+              countdownRemaining={countdownRemaining}
+              hasPrev={safeLiveSlideIndex > 0}
+              hasNext={Boolean(
+                livePresentation && safeLiveSlideIndex + 1 < livePresentation.slides.length
+              )}
+              onPrev={handlePrevSlide}
+              onNext={handleNextSlide}
+              onSetMode={handleSetMode}
+              onOpenFullscreen={() => setInlineProjectionOpen(true)}
+              onOpenProjectorWindow={handleOpenProjectionWindow}
+              onOpenBackgroundManager={() => {
+                if (livePresentation) {
+                  setBgPickerTarget({
+                    scope: 'presentation',
+                    presentationId: livePresentation.id,
+                  });
+                } else {
+                  setBgPickerTarget({ scope: 'logo' });
+                }
+              }}
+              onUpdateTicker={handleUpdateTicker}
+              onUpdateCountdown={handleUpdateCountdown}
+              onStartCountdown={handleStartCountdown}
+              onPauseCountdown={handlePauseCountdown}
+              onResetCountdown={handleResetCountdown}
+            />
+          </div>
+        )}
+
+        {activeTab === 'editor' && (
+          <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
+            <LibrarySidebar
+              presentations={state.presentations}
+              selectedId={selectedPresentation?.id ?? null}
+              activeLiveId={liveState.activePresentationId}
+              onSelect={(id) =>
+                setState((prev) => ({ ...prev, selectedPresentationId: id }))
+              }
+              onCreateNew={handleCreatePresentation}
+              onDuplicate={handleDuplicatePresentation}
+              onDelete={handleDeletePresentation}
+            />
+            <SlideEditorView
+              presentation={selectedPresentation}
+              logoBackground={liveState.logoBackground}
+              settings={liveState.settings}
+              onSavePresentation={handleSavePresentation}
+              onOpenBackgroundPicker={(scope, slideId) => {
+                if (!selectedPresentation) return;
+                if (scope === 'slide' && slideId) {
+                  setBgPickerTarget({
+                    scope: 'slide',
+                    presentationId: selectedPresentation.id,
+                    slideId,
+                  });
+                } else {
+                  setBgPickerTarget({
+                    scope: 'presentation',
+                    presentationId: selectedPresentation.id,
+                  });
+                }
+              }}
+              onGoLive={(presId, idx) => {
+                goToSlideLive(presId, idx);
+                setActiveTab('live');
+              }}
+              onCreateNew={handleCreatePresentation}
+            />
+          </div>
+        )}
+
+        {activeTab === 'bible' && (
+          <BibleView
+            bible={bible}
+            activeSlideId={liveState.activeSlideId}
+            isLoadingPublicBible={isLoadingPublicBible}
+            onImportBible={handleImportBible}
+            onReloadPublicBible={handleReloadPublicBible}
+            onResetBible={handleResetBible}
+            onOpenDataManager={() => setDataManagerOpen(true)}
+            onLoadQuickSample={handleLoadQuickSample}
+            onCreatePresentationFromBible={handleCreatePresentationFromBible}
+            onProjectVerseLive={handleProjectVerseLive}
+            onAddRundownItem={handleAddRundownItem}
+            onUpdateNextPreview={setExternalNextItem}
+          />
+        )}
+
+        {activeTab === 'songbooks' && (
+          <SongbooksView
+            songbooks={songbooks}
+            activeSlideId={liveState.activeSlideId}
+            onOpenDataManager={() => setDataManagerOpen(true)}
+            onLoadQuickSample={handleLoadQuickSample}
+            onProjectSongSlideLive={handleProjectSongSlideLive}
+            onAddRundownItem={handleAddRundownItem}
+            onSaveSongAsPresentation={handleCreatePresentationFromBible}
+            onUpdateNextPreview={setExternalNextItem}
+          />
+        )}
+
+        {activeTab === 'media' && (
+          <MediaManagerView
+            assets={state.mediaAssets ?? []}
+            activeSlideId={liveState.activeSlideId}
+            videoState={liveState.video ?? null}
+            audioState={audioState}
+            allMuted={allMuted}
+            onAddAsset={handleAddMediaAsset}
+            onDeleteAsset={handleDeleteMediaAsset}
+            onProjectImage={handleProjectImage}
+            onUseImageAsBackground={handleUseImageAsBackground}
+            onProjectVideo={handleProjectVideo}
+            onUpdateVideoState={handleUpdateVideoState}
+            onRestartVideo={handleRestartVideo}
+            onSelectAudio={handleSelectAudio}
+            onUpdateAudioState={handleUpdateAudioState}
+            onSeekAudio={handleSeekAudio}
+            onRestartAudio={handleRestartAudio}
+            onProjectPdfPage={handleProjectPdfPage}
+            onAddRundownItem={handleAddRundownItem}
+            onUpdateNextPreview={setExternalNextItem}
+            onToggleMuteAll={handleToggleMuteAll}
+          />
+        )}
+
+        {activeTab === 'settings' && (
+          <SettingsView
+            settings={state.settings}
+            logoBackground={state.live.logoBackground}
+            onUpdateSettings={handleUpdateSettings}
+            onUploadLogo={handleUploadLogo}
+            onResetLogo={handleResetLogo}
+            onOpenLogoBgPicker={() => setBgPickerTarget({ scope: 'logo' })}
+            onExportBackup={handleExportBackup}
+            onImportBackup={handleImportBackup}
+            onRestoreDefaults={handleRestoreDefaults}
+          />
+        )}
+      </main>
+
+      {/* Barra compacta de audio persistente mientras hay una pista cargada */}
+      {audioState.mediaId && (
+        <div className="shrink-0 h-11 px-4 bg-[#071222] border-t border-[#D4AF37]/35 flex items-center gap-3 text-xs">
+          <button
+            type="button"
+            onClick={() => handleUpdateAudioState({ isPlaying: !audioState.isPlaying })}
+            className="p-1.5 rounded-md bg-[#D4AF37] hover:bg-[#F3D06B] text-[#0A192F] cursor-pointer shrink-0"
+            aria-label={audioState.isPlaying ? 'Pausar audio' : 'Reproducir audio'}
+          >
+            {audioState.isPlaying ? (
+              <Pause className="w-3.5 h-3.5" />
+            ) : (
+              <Play className="w-3.5 h-3.5" />
+            )}
+          </button>
+          <span className="font-medium text-slate-100 truncate max-w-[180px] sm:max-w-[260px]">
+            {audioState.name}
+          </span>
+          <input
+            type="range"
+            min={0}
+            max={Math.max(1, audioState.duration)}
+            step={0.1}
+            value={audioState.currentTime}
+            onChange={(e) => handleSeekAudio(Number(e.target.value))}
+            className="flex-1 accent-[#D4AF37] cursor-pointer max-w-md"
+          />
+          <span className="hidden sm:inline font-[family-name:var(--font-mono)] text-[10px] text-slate-400 tabular-nums shrink-0">
+            {formatTimeMMSS(audioState.currentTime)} / {formatTimeMMSS(audioState.duration)}
+          </span>
+          <button
+            type="button"
+            onClick={handleToggleMuteAll}
+            className="p-1.5 text-slate-200 hover:text-[#F3D06B] cursor-pointer shrink-0"
+            title="Silenciar todo (M)"
+            aria-label="Silenciar todo"
+          >
+            {allMuted || audioState.isMuted ? (
+              <VolumeX className="w-4 h-4 text-red-400" />
+            ) : (
+              <Volume2 className="w-4 h-4 text-[#F3D06B]" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              setAudioState((prev) => ({ ...prev, mediaId: null, name: '', isPlaying: false, currentTime: 0 }))
+            }
+            className="p-1 text-slate-400 hover:text-white cursor-pointer shrink-0"
+            title="Cerrar pista de audio"
+            aria-label="Cerrar audio"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Gestor de datos / Importar JSON (Biblia RV1960, Cancioneros y Respaldo Completo) */}
+      {dataManagerOpen && (
+        <DataManagerModal
+          bible={bible}
+          songbooks={songbooks}
+          rundownCount={state.rundown.length}
+          presentationsCount={state.presentations.length}
+          customBackgroundsCount={state.customBackgrounds.length}
+          onImportBible={handleImportBible}
+          onClearBible={handleClearBible}
+          onImportSongbooks={handleImportSongbooks}
+          onClearSongbooks={handleClearSongbooks}
+          onLoadQuickSample={handleLoadQuickSample}
+          onExportFullBackup={handleExportBackup}
+          onRestoreFullBackup={handleImportBackup}
+          onClose={() => setDataManagerOpen(false)}
+        />
+      )}
+
+      {/* Selector de fondos (imágenes, videos locales, degradados, colores) */}
+      {bgPickerTarget && (
+        <BackgroundPickerModal
+          title={pickerTitle}
+          currentBackground={currentBgForPicker}
+          customBackgrounds={state.customBackgrounds}
+          onSelect={handleSelectBackgroundFromPicker}
+          onAddCustomBackground={handleAddCustomBackground}
+          onDeleteCustomBackground={handleDeleteCustomBackground}
+          onClose={() => setBgPickerTarget(null)}
+        />
+      )}
+
+      {/* Proyección limpia dentro de la misma pestaña (fallback cuando popups están bloqueados) */}
+      {inlineProjectionOpen && (
+        <ProjectionWindow
+          inlineMode
+          directPayload={liveState}
+          onExitInline={() => setInlineProjectionOpen(false)}
+        />
+      )}
+
+      {/* Notificación discreta */}
+      {toast && (
+        <div
+          role="status"
+          className="fixed bottom-5 right-5 z-50 px-4 py-2.5 text-xs font-medium text-white bg-[#071222]/95 border border-[#D4AF37]/55 rounded-lg shadow-xl"
+        >
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}

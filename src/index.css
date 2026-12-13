@@ -1,0 +1,118 @@
+@import "tailwindcss";
+
+@theme {
+  --color-navy-deep: #0A192F;
+  --color-navy-night: #112240;
+  --color-navy-recess: #071222;
+  --color-navy-hover: #1A3158;
+  --color-gold: #D4AF37;
+  --color-gold-light: #F3D06B;
+  --color-gold-dim: #A68621;
+  --font-display: "Cinzel", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+:root {
+  color-scheme: dark;
+  font-family: var(--font-sans);
+  background-color: #0A192F;
+  color: #F8FAFC;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+/* Custom sleek scrollbars for dark navy console */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: #071222;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(212, 175, 55, 0.28);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(243, 208, 107, 0.52);
+}
+
+/* GPU-composited marquee ticker animation for projection notices */
+@keyframes tfv-marquee {
+  0% {
+    transform: translate3d(100%, 0, 0);
+  }
+  100% {
+    transform: translate3d(-100%, 0, 0);
+  }
+}
+
+.animate-tfv-marquee {
+  display: inline-block;
+  white-space: nowrap;
+  padding-left: 100%;
+  animation: tfv-marquee var(--tfv-marquee-duration, 24s) linear infinite;
+  will-change: transform;
+}
+
+.animate-tfv-marquee-inline {
+  display: inline-block;
+  white-space: nowrap;
+  animation: tfv-marquee var(--tfv-marquee-duration, 24s) linear infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-tfv-marquee,
+  .animate-tfv-marquee-inline {
+    animation: none;
+    padding-left: 0;
+    transform: none;
+    white-space: normal;
+  }
+}
+
+/* Subtle transition for slide text on projection output */
+.tfv-slide-text {
+  text-wrap: balance;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.65), 0 1px 4px rgba(0, 0, 0, 0.8);
+}
+
+@keyframes tfv-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.tfv-fade-layer {
+  animation: tfv-fade-in var(--tfv-fade-duration, 320ms) ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tfv-fade-layer {
+    animation: none;
+  }
+}
+
+/* Crisp focus rings for keyboard navigation accessibility */
+:focus-visible {
+  outline: 2px solid #D4AF37;
+  outline-offset: 2px;
+}

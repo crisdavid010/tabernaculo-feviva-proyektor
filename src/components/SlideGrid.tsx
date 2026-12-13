@@ -1,0 +1,222 @@
+import { ChevronLeft, ChevronRight, Image as ImageIcon, ListPlus, Pencil, Plus } from 'lucide-react';
+import { CATEGORY_LABELS } from '../data/presets';
+import type { AppSettings, Presentation, SlideBackground } from '../types';
+import { ProjectionSurface } from './ProjectionSurface';
+
+interface SlideGridProps {
+  presentation: Presentation | null;
+  activeLivePresentationId: string | null;
+  activeSlideId: string | null;
+  activeSlideIndex: number;
+  liveMode: 'normal' | 'black' | 'clear-text' | 'logo';
+  logoBackground: SlideBackground;
+  settings: AppSettings;
+  onSelectSlideLive: (presentationId: string, slideIndex: number) => void;
+  onPrevSlide: () => void;
+  onNextSlide: () => void;
+  onOpenEditor: () => void;
+  onOpenBackgroundPicker: () => void;
+  onAddToRundown?: (presentation: Presentation) => void;
+  onCreateNew: () => void;
+}
+
+export function SlideGrid({
+  presentation,
+  activeLivePresentationId,
+  activeSlideId,
+  activeSlideIndex,
+  liveMode,
+  logoBackground,
+  settings,
+  onSelectSlideLive,
+  onPrevSlide,
+  onNextSlide,
+  onOpenEditor,
+  onOpenBackgroundPicker,
+  onAddToRundown,
+  onCreateNew,
+}: SlideGridProps) {
+  if (!presentation) {
+    return (
+      <section className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-[#0A192F]">
+        <h2 className="text-lg font-semibold text-white">Selecciona una presentación</h2>
+        <p className="mt-2 text-sm text-slate-300 max-w-md">
+          Elige una canción, pasaje bíblico o bloque de la librería izquierda, o crea una nueva presentación.
+        </p>
+        <button
+          type="button"
+          onClick={onCreateNew}
+          className="mt-5 inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-[#071222] bg-[#D4AF37] hover:bg-[#F3D06B] rounded-lg transition-colors cursor-pointer"
+        >
+          <Plus className="w-4 h-4" />
+          <span>Nueva Presentación</span>
+        </button>
+      </section>
+    );
+  }
+
+  const isViewingLivePresentation = presentation.id === activeLivePresentationId;
+  const activeIndexInView = presentation.slides.findIndex((s) => s.id === activeSlideId);
+  const nextIndex =
+    activeIndexInView >= 0
+      ? activeIndexInView + 1
+      : isViewingLivePresentation
+        ? activeSlideIndex + 1
+        : -1;
+
+  return (
+    <section className="flex-1 flex flex-col min-w-0 bg-[#0A192F] overflow-hidden">
+      {/* Barra superior del bloque seleccionado */}
+      <div className="px-5 py-4 border-b border-white/10 bg-[#0A192F] flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="min-w-0">
+          <h1 className="text-lg font-semibold text-white truncate">{presentation.title}</h1>
+          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-[#8BA0C2] tabular-nums">
+            <span>{CATEGORY_LABELS[presentation.category] ?? presentation.category}</span>
+            {presentation.author && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>{presentation.author}</span>
+              </>
+            )}
+            <span aria-hidden="true">·</span>
+            <span>
+              {presentation.slides.length}{' '}
+              {presentation.slides.length === 1 ? 'diapositiva' : 'diapositivas'}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>Atajos: ← / →</span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={onOpenBackgroundPicker}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-200 bg-[#112240] hover:bg-[#1A3158] border border-white/10 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <ImageIcon className="w-3.5 h-3.5 text-[#F3D06B]" />
+            <span>Fondo</span>
+          </button>
+
+          {onAddToRundown && (
+            <button
+              type="button"
+              onClick={() => onAddToRundown(presentation)}
+              title="Agregar esta presentación a la cola de servicio"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-200 bg-[#112240] hover:bg-[#1A3158] border border-white/10 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <ListPlus className="w-3.5 h-3.5 text-[#F3D06B]" />
+              <span>Cola</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={onOpenEditor}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-200 bg-[#112240] hover:bg-[#1A3158] border border-white/10 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Pencil className="w-3.5 h-3.5 text-[#F3D06B]" />
+            <span>Editar</span>
+          </button>
+
+          <div className="flex items-center bg-[#071222] rounded-lg p-0.5 border border-white/10">
+            <button
+              type="button"
+              onClick={onPrevSlide}
+              title="Diapositiva anterior (Flecha izquierda)"
+              className="p-1.5 text-slate-200 hover:text-[#F3D06B] rounded-md transition-colors cursor-pointer"
+              aria-label="Diapositiva anterior"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={onNextSlide}
+              title="Siguiente diapositiva (Flecha derecha)"
+              className="p-1.5 text-slate-200 hover:text-[#F3D06B] rounded-md transition-colors cursor-pointer"
+              aria-label="Siguiente diapositiva"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Cuadrícula de diapositivas */}
+      <div className="flex-1 overflow-y-auto p-5">
+        {presentation.slides.length === 0 ? (
+          <div className="h-full flex flex-col items-center justify-center text-center py-12">
+            <p className="text-sm text-slate-300">Esta presentación aún no tiene diapositivas.</p>
+            <button
+              type="button"
+              onClick={onOpenEditor}
+              className="mt-4 inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-[#071222] bg-[#D4AF37] hover:bg-[#F3D06B] rounded-lg transition-colors cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Agregar Diapositivas</span>
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+            {presentation.slides.map((slide, index) => {
+              const isLive = Boolean(activeSlideId && slide.id === activeSlideId);
+              const isNext =
+                !isLive &&
+                nextIndex >= 0 &&
+                index === nextIndex &&
+                nextIndex < presentation.slides.length;
+              const slideBg = slide.backgroundOverride ?? presentation.defaultBackground;
+
+              return (
+                <button
+                  key={slide.id}
+                  type="button"
+                  onClick={() => onSelectSlideLive(presentation.id, index)}
+                  className={`group flex flex-col text-left rounded-xl overflow-hidden transition-all duration-150 cursor-pointer focus-visible:ring-2 focus-visible:ring-[#D4AF37] ${
+                    isLive
+                      ? 'bg-[#1A3158] ring-2 ring-[#D4AF37] shadow-lg shadow-[#D4AF37]/10'
+                      : isNext
+                        ? 'bg-[#112240] ring-1 ring-[#D4AF37]/45 hover:ring-[#D4AF37]'
+                        : 'bg-[#112240] ring-1 ring-white/10 hover:ring-[#D4AF37]/50'
+                  }`}
+                >
+                  {/* Miniatura 16:9 fiel */}
+                  <div className="relative w-full overflow-hidden">
+                    <ProjectionSurface
+                      slide={slide}
+                      background={slideBg}
+                      mode="normal"
+                      logoBackground={logoBackground}
+                      settings={settings}
+                      isThumbnail
+                    />
+                  </div>
+
+                  {/* Pie limpio sin pills */}
+                  <div className="px-3 py-2.5 flex items-center justify-between gap-2 text-xs">
+                    <span
+                      className={`font-medium truncate ${
+                        isLive ? 'text-[#F3D06B]' : 'text-slate-200'
+                      }`}
+                    >
+                      {index + 1}. {slide.label || `Diapositiva ${index + 1}`}
+                    </span>
+                    <span className="shrink-0 tabular-nums text-[11px]">
+                      {isLive ? (
+                        <span className="font-semibold text-[#F3D06B]">
+                          {liveMode === 'normal' ? 'En vivo' : 'Activa'}
+                        </span>
+                      ) : isNext ? (
+                        <span className="text-slate-300">Siguiente</span>
+                      ) : null}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

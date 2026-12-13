@@ -1,0 +1,1262 @@
+import {
+  BookOpen,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  ListPlus,
+  Play,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  Upload,
+} from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { PRESET_BACKGROUNDS } from '../data/presets';
+import { parseBibleJson, RV1960_SAMPLE } from '../data/rv1960Sample';
+import type { BibleDataset, NextPreviewInfo, Presentation, RundownItem, SlideItem } from '../types';
+import { normalizeText, parseBibleReference } from '../utils/bibleSearch';
+import { generateId } from '../utils/format';
+
+interface BibleViewProps {
+  bible: BibleDataset | null;
+  activeSlideId?: string | null;
+  isLoadingPublicBible: boolean;
+  onImportBible: (dataset: BibleDataset) => Promise<void> | void;
+  onReloadPublicBible: () => Promise<boolean>;
+  onResetBible: () => void;
+  onOpenDataManager: () => void;
+  onLoadQuickSample: () => Promise<void>;
+  onCreatePresentationFromBible: (presentation: Presentation, goLiveNow: boolean) => void;
+  onProjectVerseLive: (slide: SlideItem, presentationTitle: string) => void;
+  onAddRundownItem: (item: RundownItem) => void;
+  onUpdateNextPreview?: (next: NextPreviewInfo | null) => void;
+}
+
+interface SearchHit {
+  bookAbbrev: string;
+  bookName: string;
+  chapter: number;
+  verse: number;
+  text: string;
+}
+
+type TestamentFilter = 'all' | 'AT' | 'NT';
+
+export function BibleView(props: BibleViewProps) {
+  if (!props.bible || props.bible.books.length === 0) {
+    return (
+      <div className="flex-1 flex items-center justify-center p-8 bg-[#0A192F]">
+        <div className="max-w-lg w-full p-8 rounded-2xl bg-[#112240] border border-[#D4AF37]/30 text-center space-y-5">
+          <div className="w-14 h-14 mx-auto rounded-full bg-[#0A192F] border border-[#D4AF37]/40 flex items-center justify-center">
+            <BookOpen className="w-7 h-7 text-[#F3D06B]" />
+          </div>
+          <div className="space-y-2">
+            <h2 className="text-lg font-semibold text-white">No hay Biblia cargada</h2>
+            <p className="text-sm text-slate-300 leading-relaxed">
+              Importa tu archivo <span className="font-[family-name:var(--font-mono)] text-[#F3D06B]">RV1960 (.json)</span> desde el gestor de datos para buscar por libro, capítulo, versículo, cita rápida o palabra clave.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+            <button
+              type="button"
+              onClick={props.onOpenDataManager}
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-[#0A192F] bg-[#D4AF37] hover:bg-[#F3D06B] rounded-lg cursor-pointer whitespace-nowrap"
+            >
+              <Upload className="w-4 h-4" />
+              <span>Importar Biblia (.json)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                void props.onLoadQuickSample();
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-medium text-[#F3D06B] bg-[#0A192F] hover:bg-[#1A3158] border border-[#D4AF37]/40 rounded-lg cursor-pointer whitespace-nowrap"
+            >
+              <span>Cargar muestra rápida</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return <BibleViewContent {...props} bible={props.bible} />;
+}
+
+interface BibleViewContentProps extends Omit<BibleViewProps, 'bible'> {
+  bible: BibleDataset;
+}
+
+function BibleViewContent({
+  bible,
+  activeSlideId = null,
+  isLoadingPublicBible,
+  onImportBible,
+  onReloadPublicBible,
+  onResetBible,
+  onCreatePresentationFromBible,
+  onProjectVerseLive,
+  onAddRundownItem,
+  onUpdateNextPreview,
+}: BibleViewContentProps) {
+  const [testamentFilter, setTestamentFilter] = useState<TestamentFilter>('all');
+  const [selectedBookAbbrev, setSelectedBookAbbrev] = useState(bible.books[0]?.abbrev ?? '');
+  const [selectedChapterNum, setSelectedChapterNum] = useState(
+    bible.books[0]?.chapters[0]?.chapter ?? 1
+  );
+  const [activeVerseNum, setActiveVerseNum] = useState(
+    bible.books[0]?.chapters[0]?.verses[0]?.verse ?? 1
+  );
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedVerses, setSelectedVerses] = useState<number[]>([]);
+  const [versesPerSlide, setVersesPerSlide] = useState<1 | 2>(1);
+  const [projectOnStep, setProjectOnStep] = useState(true);
+  const [statusMessage, setStatusMessage] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+
+  const jsonInputRef = useRef<HTMLInputElement>(null);
+
+  // Asegurar que la selección siga siendo válida cuando cambia la fuente bíblica (ej. /rv1960.json cargado)
+  useEffect(() => {
+    const bookExists = bible.books.some((b) => b.abbrev === selectedBookAbbrev);
+    if (!bookExists && bible.books[0]) {
+      const firstBook = bible.books[0];
+      const firstCh = firstBook.chapters[0];
+      setSelectedBookAbbrev(firstBook.abbrev);
+      setSelectedChapterNum(firstCh?.chapter ?? 1);
+      setActiveVerseNum(firstCh?.verses[0]?.verse ?? 1);
+      setSelectedVerses([]);
+    }
+  }, [bible.books, selectedBookAbbrev]);
+
+  const filteredBooks = useMemo(() => {
+    if (testamentFilter === 'all') return bible.books;
+    return bible.books.filter((b) => b.testament === testamentFilter);
+  }, [bible.books, testamentFilter]);
+
+  const selectedBook = useMemo(
+    () => bible.books.find((b) => b.abbrev === selectedBookAbbrev) ?? bible.books[0],
+    [bible.books, selectedBookAbbrev]
+  );
+
+  const activeChapter = useMemo(
+    () =>
+      selectedBook?.chapters.find((c) => c.chapter === selectedChapterNum) ??
+      selectedBook?.chapters[0],
+    [selectedBook, selectedChapterNum]
+  );
+
+  const activeVerseIndex = useMemo(() => {
+    if (!activeChapter) return -1;
+    const idx = activeChapter.verses.findIndex((v) => v.verse === activeVerseNum);
+    return idx >= 0 ? idx : 0;
+  }, [activeChapter, activeVerseNum]);
+
+  const activeVerse = activeChapter?.verses[activeVerseIndex] ?? null;
+
+  // Cita rápida detectada (ej. "Juan 3:16", "Génesis 1:1", "Sal 23:1-3")
+  const parsedReference = useMemo(
+    () => parseBibleReference(searchQuery, bible),
+    [searchQuery, bible]
+  );
+
+  // Búsqueda por palabra clave (insensible a tildes)
+  const searchHits = useMemo<SearchHit[]>(() => {
+    const normQuery = normalizeText(searchQuery);
+    if (normQuery.length < 2 || parsedReference) return [];
+
+    const results: SearchHit[] = [];
+    for (const book of bible.books) {
+      const normBook = normalizeText(book.name);
+      for (const ch of book.chapters) {
+        for (const v of ch.verses) {
+          const normRef = `${normBook} ${ch.chapter}:${v.verse}`;
+          if (normRef.includes(normQuery) || normalizeText(v.text).includes(normQuery)) {
+            results.push({
+              bookAbbrev: book.abbrev,
+              bookName: book.name,
+              chapter: ch.chapter,
+              verse: v.verse,
+              text: v.text,
+            });
+            if (results.length >= 80) return results;
+          }
+        }
+      }
+    }
+    return results;
+  }, [bible.books, searchQuery, parsedReference]);
+
+  // Calcular posición global (anterior / siguiente versículo incluso entre capítulos/libros)
+  const findAdjacentVerse = (
+    direction: -1 | 1
+  ): { bookAbbrev: string; chapter: number; verse: number; text: string; bookName: string } | null => {
+    if (!selectedBook || !activeChapter || activeVerseIndex < 0) return null;
+
+    const nextVerse = activeChapter.verses[activeVerseIndex + direction];
+    if (nextVerse) {
+      return {
+        bookAbbrev: selectedBook.abbrev,
+        bookName: selectedBook.name,
+        chapter: activeChapter.chapter,
+        verse: nextVerse.verse,
+        text: nextVerse.text,
+      };
+    }
+
+    const chIdx = selectedBook.chapters.findIndex((c) => c.chapter === activeChapter.chapter);
+    const nextChapter = selectedBook.chapters[chIdx + direction];
+    if (nextChapter && nextChapter.verses.length > 0) {
+      const targetV =
+        direction === 1
+          ? nextChapter.verses[0]
+          : nextChapter.verses[nextChapter.verses.length - 1];
+      return {
+        bookAbbrev: selectedBook.abbrev,
+        bookName: selectedBook.name,
+        chapter: nextChapter.chapter,
+        verse: targetV.verse,
+        text: targetV.text,
+      };
+    }
+
+    const bookIdx = bible.books.findIndex((b) => b.abbrev === selectedBook.abbrev);
+    const nextBook = bible.books[bookIdx + direction];
+    if (nextBook && nextBook.chapters.length > 0) {
+      const targetCh =
+        direction === 1
+          ? nextBook.chapters[0]
+          : nextBook.chapters[nextBook.chapters.length - 1];
+      if (targetCh.verses.length > 0) {
+        const targetV =
+          direction === 1
+            ? targetCh.verses[0]
+            : targetCh.verses[targetCh.verses.length - 1];
+        return {
+          bookAbbrev: nextBook.abbrev,
+          bookName: nextBook.name,
+          chapter: targetCh.chapter,
+          verse: targetV.verse,
+          text: targetV.text,
+        };
+      }
+    }
+
+    return null;
+  };
+
+  const prevTarget = findAdjacentVerse(-1);
+  const nextTarget = findAdjacentVerse(1);
+
+  useEffect(() => {
+    if (!onUpdateNextPreview) return;
+    if (nextTarget) {
+      const refLabel = `${nextTarget.bookName} ${nextTarget.chapter}:${nextTarget.verse}`;
+      onUpdateNextPreview({
+        label: refLabel,
+        text: nextTarget.text,
+        kind: 'verse',
+        subtitle: bible.abbreviation || bible.version,
+      });
+    } else {
+      onUpdateNextPreview(null);
+    }
+  }, [
+    onUpdateNextPreview,
+    nextTarget?.bookAbbrev,
+    nextTarget?.bookName,
+    nextTarget?.chapter,
+    nextTarget?.verse,
+    nextTarget?.text,
+    bible.abbreviation,
+    bible.version,
+  ]);
+
+  const buildVerseSlide = (
+    bookName: string,
+    chapter: number,
+    verse: number,
+    text: string
+  ): SlideItem => {
+    const refLabel = `${bookName} ${chapter}:${verse}`;
+    const safeBook = bookName.toLowerCase().replace(/\s+/g, '-');
+    return {
+      id: `verse:${safeBook}:${chapter}:${verse}`,
+      label: refLabel,
+      text,
+      subtitle: `${refLabel} · ${bible.abbreviation || bible.version}`,
+      fontFamily: 'display',
+      fontSize: 40,
+      align: 'center',
+    };
+  };
+
+  const handleBookChange = (abbrev: string) => {
+    setSelectedBookAbbrev(abbrev);
+    const nextBook = bible.books.find((b) => b.abbrev === abbrev);
+    const firstCh = nextBook?.chapters[0];
+    setSelectedChapterNum(firstCh?.chapter ?? 1);
+    setActiveVerseNum(firstCh?.verses[0]?.verse ?? 1);
+    setSelectedVerses([]);
+  };
+
+  const handleChapterChange = (num: number) => {
+    setSelectedChapterNum(num);
+    const ch = selectedBook?.chapters.find((c) => c.chapter === num);
+    setActiveVerseNum(ch?.verses[0]?.verse ?? 1);
+    setSelectedVerses([]);
+  };
+
+  const handleVerseSelect = (verseNum: number, projectNow = false) => {
+    setActiveVerseNum(verseNum);
+    if (projectNow && selectedBook && activeChapter) {
+      const found = activeChapter.verses.find((v) => v.verse === verseNum);
+      if (found) {
+        const slide = buildVerseSlide(selectedBook.name, activeChapter.chapter, found.verse, found.text);
+        onProjectVerseLive(slide, `${selectedBook.name} ${activeChapter.chapter}:${found.verse}`);
+      }
+    }
+  };
+
+  const handleStepVerse = (direction: -1 | 1, forceProject = false) => {
+    const target = direction === -1 ? prevTarget : nextTarget;
+    if (!target) {
+      setStatusMessage({
+        type: 'success',
+        text:
+          direction === 1
+            ? `Has llegado al último versículo disponible de ${selectedBook?.name ?? 'este libro'}.`
+            : `Estás en el primer versículo disponible de ${selectedBook?.name ?? 'este libro'}.`,
+      });
+      return;
+    }
+
+    const changedBook = selectedBook && target.bookAbbrev !== selectedBook.abbrev;
+    const changedChapter =
+      !changedBook && activeChapter && target.chapter !== activeChapter.chapter;
+
+    setSelectedBookAbbrev(target.bookAbbrev);
+    setSelectedChapterNum(target.chapter);
+    setActiveVerseNum(target.verse);
+    setSelectedVerses([]);
+
+    if (changedBook) {
+      setStatusMessage({
+        type: 'success',
+        text: `Fin del libro anterior. Pasando automáticamente a ${target.bookName} ${target.chapter}:${target.verse}.`,
+      });
+    } else if (changedChapter) {
+      setStatusMessage({
+        type: 'success',
+        text: `Pasando automáticamente al capítulo ${target.chapter}: ${target.bookName} ${target.chapter}:${target.verse}.`,
+      });
+    } else {
+      setStatusMessage(null);
+    }
+
+    if (forceProject || projectOnStep) {
+      const slide = buildVerseSlide(target.bookName, target.chapter, target.verse, target.text);
+      onProjectVerseLive(slide, `${target.bookName} ${target.chapter}:${target.verse}`);
+    }
+  };
+
+  const stepVerseRef = useRef(handleStepVerse);
+  stepVerseRef.current = handleStepVerse;
+
+  useEffect(() => {
+    const onStep = (e: Event) => {
+      const dir = (e as CustomEvent<number>).detail;
+      if (dir === 1 || dir === -1) {
+        stepVerseRef.current(dir);
+      }
+    };
+    window.addEventListener('tfv-step', onStep);
+    return () => window.removeEventListener('tfv-step', onStep);
+  }, []);
+
+  const jumpToReference = (projectNow: boolean) => {
+    if (!parsedReference) return;
+    const chObj = parsedReference.book.chapters.find((c) => c.chapter === parsedReference.chapter);
+    if (!chObj) return;
+
+    const targetStart = parsedReference.startVerse ?? chObj.verses[0]?.verse ?? 1;
+    const targetEnd = parsedReference.endVerse ?? targetStart;
+
+    setSelectedBookAbbrev(parsedReference.book.abbrev);
+    setSelectedChapterNum(parsedReference.chapter);
+    setActiveVerseNum(targetStart);
+    setSearchQuery('');
+
+    if (projectNow) {
+      const chosenVerses = chObj.verses.filter(
+        (v) => v.verse >= targetStart && v.verse <= targetEnd
+      );
+      if (chosenVerses.length === 1) {
+        const v = chosenVerses[0];
+        const slide = buildVerseSlide(parsedReference.book.name, parsedReference.chapter, v.verse, v.text);
+        onProjectVerseLive(slide, `${parsedReference.book.name} ${parsedReference.chapter}:${v.verse}`);
+      } else if (chosenVerses.length > 1) {
+        const rangeTitle = `${parsedReference.book.name} ${parsedReference.chapter}:${targetStart}-${targetEnd}`;
+        const slides = chosenVerses.map((v) =>
+          buildVerseSlide(parsedReference.book.name, parsedReference.chapter, v.verse, v.text)
+        );
+        onCreatePresentationFromBible(
+          {
+            id: generateId('biblia'),
+            title: `${rangeTitle} (${bible.abbreviation || bible.version})`,
+            category: 'biblia',
+            author: bible.name,
+            defaultBackground: PRESET_BACKGROUNDS[1],
+            slides,
+            updatedAt: new Date().toISOString(),
+          },
+          true
+        );
+      }
+    }
+  };
+
+  const handleAddReferenceToRundown = () => {
+    if (!parsedReference) return;
+    const chObj = parsedReference.book.chapters.find((c) => c.chapter === parsedReference.chapter);
+    if (!chObj) return;
+    const startV = parsedReference.startVerse ?? chObj.verses[0]?.verse ?? 1;
+    const endV = parsedReference.endVerse ?? startV;
+    const verses = chObj.verses.filter((v) => v.verse >= startV && v.verse <= endV);
+    if (verses.length === 0) return;
+
+    const title =
+      startV === endV
+        ? `${parsedReference.book.name} ${parsedReference.chapter}:${startV}`
+        : `${parsedReference.book.name} ${parsedReference.chapter}:${startV}-${endV}`;
+
+    onAddRundownItem({
+      id: generateId('run'),
+      type: 'bible',
+      title,
+      subtitle: `${bible.abbreviation || bible.version} · ${verses.length} ${verses.length === 1 ? 'vers.' : 'vers.'}`,
+      slides: verses.map((v) =>
+        buildVerseSlide(parsedReference.book.name, parsedReference.chapter, v.verse, v.text)
+      ),
+      background: PRESET_BACKGROUNDS[1],
+      createdAt: new Date().toISOString(),
+    });
+    setStatusMessage({ type: 'success', text: `Agregado a la cola de servicio: ${title}.` });
+  };
+
+  const handleAddSingleVerseToRundown = (
+    bookName: string,
+    chapter: number,
+    verse: number,
+    text: string
+  ) => {
+    const title = `${bookName} ${chapter}:${verse}`;
+    onAddRundownItem({
+      id: generateId('run'),
+      type: 'bible',
+      title,
+      subtitle: bible.abbreviation || bible.version,
+      slides: [buildVerseSlide(bookName, chapter, verse, text)],
+      background: PRESET_BACKGROUNDS[1],
+      createdAt: new Date().toISOString(),
+    });
+    setStatusMessage({ type: 'success', text: `Agregado a la cola de servicio: ${title}.` });
+  };
+
+  const toggleVerse = (verseNum: number) => {
+    setSelectedVerses((prev) =>
+      prev.includes(verseNum)
+        ? prev.filter((n) => n !== verseNum)
+        : [...prev, verseNum].sort((a, b) => a - b)
+    );
+  };
+
+  const selectAllChapter = () => {
+    if (!activeChapter) return;
+    if (selectedVerses.length === activeChapter.verses.length) {
+      setSelectedVerses([]);
+    } else {
+      setSelectedVerses(activeChapter.verses.map((v) => v.verse));
+    }
+  };
+
+  const buildSelectionSlides = (): { title: string; slides: SlideItem[] } | null => {
+    if (!selectedBook || !activeChapter) return null;
+    const chosen = activeChapter.verses.filter((v) =>
+      selectedVerses.length > 0 ? selectedVerses.includes(v.verse) : true
+    );
+    if (chosen.length === 0) return null;
+
+    const abbr = bible.abbreviation || bible.version;
+    const slides: SlideItem[] = [];
+    for (let i = 0; i < chosen.length; i += versesPerSlide) {
+      const group = chosen.slice(i, i + versesPerSlide);
+      const firstV = group[0].verse;
+      const lastV = group[group.length - 1].verse;
+      const rangeLabel =
+        firstV === lastV
+          ? `${selectedBook.name} ${activeChapter.chapter}:${firstV}`
+          : `${selectedBook.name} ${activeChapter.chapter}:${firstV}-${lastV}`;
+
+      slides.push({
+        id: generateId('verse'),
+        label: rangeLabel,
+        text: group.map((g) => g.text).join('\n'),
+        subtitle: `${rangeLabel} · ${abbr}`,
+        fontFamily: 'display',
+        fontSize: versesPerSlide === 2 ? 36 : 40,
+        align: 'center',
+      });
+    }
+
+    const firstNum = chosen[0].verse;
+    const lastNum = chosen[chosen.length - 1].verse;
+    const titleRange = firstNum === lastNum ? `${firstNum}` : `${firstNum}-${lastNum}`;
+    return {
+      title: `${selectedBook.name} ${activeChapter.chapter}:${titleRange} (${abbr})`,
+      slides,
+    };
+  };
+
+  const handleConvertSelected = (goLiveNow: boolean) => {
+    const built = buildSelectionSlides();
+    if (!built) return;
+
+    const newPresentation: Presentation = {
+      id: generateId('biblia'),
+      title: built.title,
+      category: 'biblia',
+      author: bible.name,
+      defaultBackground: PRESET_BACKGROUNDS[1],
+      slides: built.slides,
+      updatedAt: new Date().toISOString(),
+    };
+
+    onCreatePresentationFromBible(newPresentation, goLiveNow);
+    setStatusMessage({
+      type: 'success',
+      text: `Se crearon ${built.slides.length} diapositivas de "${built.title}".`,
+    });
+  };
+
+  const handleAddSelectionToRundown = () => {
+    const built = buildSelectionSlides();
+    if (!built) return;
+
+    onAddRundownItem({
+      id: generateId('run'),
+      type: 'bible',
+      title: built.title,
+      subtitle: `${built.slides.length} ${built.slides.length === 1 ? 'diap.' : 'diaps.'}`,
+      slides: built.slides,
+      background: PRESET_BACKGROUNDS[1],
+      createdAt: new Date().toISOString(),
+    });
+    setStatusMessage({
+      type: 'success',
+      text: `Pasaje agregado a la cola de servicio: "${built.title}".`,
+    });
+  };
+
+  const handleImportJsonFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    try {
+      const text = await file.text();
+      const parsed: unknown = JSON.parse(text);
+      const dataset = parseBibleJson(parsed, 'import', file.name);
+      if (!dataset) {
+        setStatusMessage({
+          type: 'error',
+          text: 'El JSON no tiene un formato bíblico válido. Usa { version, abreviatura, iglesia, total_versiculos, libros: { ... } }.',
+        });
+        return;
+      }
+      await onImportBible(dataset);
+      const firstBook = dataset.books[0];
+      const firstCh = firstBook?.chapters[0];
+      setSelectedBookAbbrev(firstBook.abbrev);
+      setSelectedChapterNum(firstCh?.chapter ?? 1);
+      setActiveVerseNum(firstCh?.verses[0]?.verse ?? 1);
+      setSelectedVerses([]);
+      setTestamentFilter('all');
+      setStatusMessage({
+        type: 'success',
+        text: `Biblia cargada: ${dataset.name} (${dataset.books.length} libros · ${dataset.totalVerses ?? 0} versículos).`,
+      });
+    } catch {
+      setStatusMessage({
+        type: 'error',
+        text: 'No se pudo leer el archivo JSON. Confirma que sea un archivo JSON válido.',
+      });
+    }
+  };
+
+  const handleReloadPublic = async () => {
+    const loaded = await onReloadPublicBible();
+    if (loaded) {
+      setStatusMessage({
+        type: 'success',
+        text: 'Se recargó correctamente /rv1960.json desde la carpeta public/.',
+      });
+    } else {
+      setStatusMessage({
+        type: 'error',
+        text: 'No se encontró o no es válido el archivo /rv1960.json.',
+      });
+    }
+  };
+
+  const totalVersesLabel =
+    typeof bible.totalVerses === 'number' && bible.totalVerses > 0
+      ? bible.totalVerses.toLocaleString('es')
+      : null;
+
+  const sourceLabel =
+    bible.source === 'fetch'
+      ? '/rv1960.json'
+      : bible.source === 'import'
+        ? 'Archivo importado'
+        : 'Muestra interna';
+
+  return (
+    <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden bg-[#0A192F]">
+      {/* Columna izquierda: Fuente RV1960 + Lista de libros */}
+      <aside className="w-full lg:w-[292px] shrink-0 flex flex-col bg-[#112240]/70 border-r border-white/10 overflow-hidden">
+        <div className="p-4 border-b border-white/10 space-y-3 shrink-0">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-white">Módulo Bíblico</h2>
+            <span className="text-xs text-[#F3D06B] font-semibold">
+              {bible.abbreviation || bible.version}
+            </span>
+          </div>
+
+          <div className="text-[11px] text-[#8BA0C2] leading-relaxed space-y-0.5 tabular-nums">
+            <p className="text-slate-200 font-medium">{bible.name}</p>
+            <p>
+              {sourceLabel} · {bible.books.length} {bible.books.length === 1 ? 'libro' : 'libros'}
+              {totalVersesLabel ? ` · ${totalVersesLabel} vers.` : ''}
+            </p>
+            {bible.church && <p>{bible.church}</p>}
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => jsonInputRef.current?.click()}
+              className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-2.5 text-xs font-semibold text-[#071222] bg-[#D4AF37] hover:bg-[#F3D06B] rounded-lg cursor-pointer transition-colors whitespace-nowrap"
+            >
+              <Upload className="w-3.5 h-3.5 shrink-0" />
+              <span>Importar .json</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleReloadPublic}
+              disabled={isLoadingPublicBible}
+              title="Recargar /rv1960.json desde public/"
+              aria-label="Recargar /rv1960.json"
+              className="p-2 text-slate-200 hover:text-[#F3D06B] bg-[#0A192F] border border-white/15 rounded-lg cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isLoadingPublicBible ? 'animate-spin' : ''}`} />
+            </button>
+            {!bible.isSample && (
+              <button
+                type="button"
+                onClick={() => {
+                  onResetBible();
+                  setSelectedBookAbbrev(RV1960_SAMPLE.books[0].abbrev);
+                  setSelectedChapterNum(RV1960_SAMPLE.books[0].chapters[0].chapter);
+                  setActiveVerseNum(RV1960_SAMPLE.books[0].chapters[0].verses[0].verse);
+                  setSelectedVerses([]);
+                  setStatusMessage({
+                    type: 'success',
+                    text: 'Se restauró la muestra RV1960 de respaldo.',
+                  });
+                }}
+                title="Usar muestra RV1960 integrada"
+                aria-label="Usar muestra RV1960"
+                className="p-2 text-slate-300 hover:text-white bg-[#0A192F] border border-white/15 rounded-lg cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+          <input
+            ref={jsonInputRef}
+            type="file"
+            accept="application/json,.json"
+            onChange={handleImportJsonFile}
+            className="hidden"
+          />
+
+          {/* Filtro por testamento */}
+          <div className="grid grid-cols-3 gap-1 p-1 bg-[#071222] rounded-lg">
+            {[
+              { id: 'all' as const, label: 'Todos' },
+              { id: 'AT' as const, label: 'AT' },
+              { id: 'NT' as const, label: 'NT' },
+            ].map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setTestamentFilter(opt.id)}
+                className={`py-1 text-[11px] font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                  testamentFilter === opt.id
+                    ? 'bg-[#1A3158] text-[#F3D06B]'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Lista de libros */}
+        <div className="flex-1 overflow-y-auto divide-y divide-white/[0.06]">
+          {filteredBooks.length === 0 ? (
+            <div className="p-5 text-center text-xs text-slate-400">
+              No hay libros en este testamento dentro del archivo cargado.
+            </div>
+          ) : (
+            filteredBooks.map((book) => {
+              const active = book.abbrev === selectedBook?.abbrev;
+              return (
+                <button
+                  key={book.abbrev}
+                  type="button"
+                  onClick={() => handleBookChange(book.abbrev)}
+                  className={`w-full px-4 py-2.5 flex items-center justify-between text-left transition-colors cursor-pointer ${
+                    active ? 'bg-[#1A3158] text-[#F3D06B]' : 'text-slate-200 hover:bg-[#112240]'
+                  }`}
+                >
+                  <span className="text-sm font-medium">{book.name}</span>
+                  <span className="text-[11px] text-[#8BA0C2] tabular-nums">
+                    {book.chapters.length} {book.chapters.length === 1 ? 'cap.' : 'caps.'}
+                  </span>
+                </button>
+              );
+            })
+          )}
+        </div>
+      </aside>
+
+      {/* Panel principal: Buscador rápido por cita o palabra + Selectores L/C/V + Navegación versículo a versículo */}
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+        <div className="p-5 border-b border-white/10 space-y-3.5 shrink-0">
+          {/* Buscador rápido por cita o palabra clave */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (parsedReference) jumpToReference(true);
+            }}
+            className="flex flex-wrap sm:flex-nowrap items-center gap-2"
+          >
+            <div className="relative flex-1 min-w-[220px]">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder='Buscar cita (ej. "Juan 3:16", "Génesis 1:1") o palabra clave...'
+                className="w-full pl-10 pr-4 py-2.5 text-sm text-white placeholder:text-slate-400 bg-[#112240] border border-white/15 rounded-xl focus:border-[#D4AF37] focus:outline-none"
+              />
+            </div>
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="px-3 py-2.5 text-xs font-medium text-slate-300 hover:text-white bg-[#112240] border border-white/15 rounded-xl cursor-pointer whitespace-nowrap"
+              >
+                Limpiar
+              </button>
+            )}
+          </form>
+
+          {/* Coincidencia directa por cita */}
+          {parsedReference && (
+            <div className="px-4 py-3 rounded-xl bg-[#1A3158] border border-[#D4AF37]/60 flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-[#F3D06B]">
+                  Cita encontrada: {parsedReference.book.name} {parsedReference.chapter}
+                  {parsedReference.startVerse
+                    ? `:${parsedReference.startVerse}${
+                        parsedReference.endVerse && parsedReference.endVerse > parsedReference.startVerse
+                          ? `-${parsedReference.endVerse}`
+                          : ''
+                      }`
+                    : ''}
+                </p>
+                <p className="text-xs text-slate-200 mt-0.5 line-clamp-1">
+                  {parsedReference.book.chapters
+                    .find((c) => c.chapter === parsedReference.chapter)
+                    ?.verses.find((v) => v.verse === (parsedReference.startVerse ?? 1))?.text ?? ''}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => jumpToReference(false)}
+                  className="px-3 py-1.5 text-xs font-medium text-slate-100 bg-[#0A192F] hover:bg-[#112240] border border-white/15 rounded-lg cursor-pointer whitespace-nowrap"
+                >
+                  Ir al pasaje
+                </button>
+                <button
+                  type="button"
+                  onClick={handleAddReferenceToRundown}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-slate-100 bg-[#0A192F] hover:bg-[#112240] border border-white/15 rounded-lg cursor-pointer whitespace-nowrap"
+                >
+                  <ListPlus className="w-3.5 h-3.5 text-[#F3D06B]" />
+                  <span>Cola</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => jumpToReference(true)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-[#071222] bg-[#D4AF37] hover:bg-[#F3D06B] rounded-lg cursor-pointer whitespace-nowrap"
+                >
+                  <Play className="w-3.5 h-3.5" />
+                  <span>Proyectar</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Selectores directos: Libro · Capítulo · Versículo */}
+          <div className="flex flex-wrap items-end gap-2.5">
+            <label className="min-w-[160px]">
+              <span className="block text-[10px] text-[#8BA0C2] mb-1">Libro</span>
+              <select
+                value={selectedBook?.abbrev ?? ''}
+                onChange={(e) => handleBookChange(e.target.value)}
+                className="w-full px-3 py-2 text-xs text-white bg-[#112240] border border-white/15 rounded-lg cursor-pointer focus:border-[#D4AF37] focus:outline-none"
+              >
+                {bible.books.map((b) => (
+                  <option key={b.abbrev} value={b.abbrev}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="w-[104px]">
+              <span className="block text-[10px] text-[#8BA0C2] mb-1">Capítulo</span>
+              <select
+                value={activeChapter?.chapter ?? 1}
+                onChange={(e) => handleChapterChange(Number(e.target.value))}
+                className="w-full px-3 py-2 text-xs font-[family-name:var(--font-mono)] tabular-nums text-white bg-[#112240] border border-white/15 rounded-lg cursor-pointer focus:border-[#D4AF37] focus:outline-none"
+              >
+                {(selectedBook?.chapters ?? []).map((ch) => (
+                  <option key={ch.chapter} value={ch.chapter}>
+                    {ch.chapter}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="w-[104px]">
+              <span className="block text-[10px] text-[#8BA0C2] mb-1">Versículo</span>
+              <select
+                value={activeVerse?.verse ?? 1}
+                onChange={(e) => handleVerseSelect(Number(e.target.value), projectOnStep)}
+                className="w-full px-3 py-2 text-xs font-[family-name:var(--font-mono)] tabular-nums text-white bg-[#112240] border border-white/15 rounded-lg cursor-pointer focus:border-[#D4AF37] focus:outline-none"
+              >
+                {(activeChapter?.verses ?? []).map((v) => (
+                  <option key={v.verse} value={v.verse}>
+                    {v.verse}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            {/* Navegación versículo a versículo */}
+            <div className="flex items-center gap-1.5 ml-auto">
+              <button
+                type="button"
+                disabled={!prevTarget}
+                onClick={() => handleStepVerse(-1, true)}
+                title="Ir y proyectar el versículo anterior en vivo"
+                className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-white bg-[#112240] hover:bg-[#1A3158] disabled:opacity-40 disabled:cursor-not-allowed border border-white/15 rounded-lg cursor-pointer whitespace-nowrap"
+              >
+                <ChevronLeft className="w-4 h-4" />
+                <span>Anterior</span>
+              </button>
+              <button
+                type="button"
+                disabled={!nextTarget}
+                onClick={() => handleStepVerse(1, true)}
+                title="Ir y proyectar el versículo siguiente en vivo"
+                className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold text-[#071222] bg-[#D4AF37] hover:bg-[#F3D06B] disabled:opacity-40 disabled:cursor-not-allowed rounded-lg cursor-pointer whitespace-nowrap"
+              >
+                <span>Siguiente</span>
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* Control de auto-proyección al navegar + aviso de estado */}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <label className="inline-flex items-center gap-2 text-slate-300 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={projectOnStep}
+                onChange={(e) => setProjectOnStep(e.target.checked)}
+                className="accent-[#D4AF37] rounded cursor-pointer"
+              />
+              <span>Proyectar automáticamente al navegar versículo a versículo</span>
+            </label>
+
+            {selectedBook && activeChapter && searchQuery.trim().length < 2 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={versesPerSlide}
+                  onChange={(e) => setVersesPerSlide(Number(e.target.value) as 1 | 2)}
+                  aria-label="Versículos por diapositiva"
+                  className="px-2.5 py-1.5 text-xs text-slate-100 bg-[#112240] border border-white/15 rounded-lg cursor-pointer focus:border-[#D4AF37] focus:outline-none"
+                >
+                  <option value={1}>1 vers. / diap.</option>
+                  <option value={2}>2 vers. / diap.</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={handleAddSelectionToRundown}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-100 bg-[#112240] hover:bg-[#1A3158] border border-white/15 rounded-lg cursor-pointer whitespace-nowrap"
+                >
+                  <ListPlus className="w-3.5 h-3.5 text-[#F3D06B]" />
+                  <span>
+                    {selectedVerses.length > 0
+                      ? `Cola (${selectedVerses.length})`
+                      : 'Agregar cap. a cola'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleConvertSelected(false)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-100 bg-[#112240] hover:bg-[#1A3158] border border-white/15 rounded-lg cursor-pointer whitespace-nowrap"
+                >
+                  <Plus className="w-3.5 h-3.5 text-[#F3D06B]" />
+                  <span>Guardar bloque</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleConvertSelected(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#071222] bg-[#D4AF37] hover:bg-[#F3D06B] rounded-lg cursor-pointer whitespace-nowrap"
+                >
+                  <Play className="w-3.5 h-3.5" />
+                  <span>Convertir y proyectar</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {statusMessage && (
+            <div
+              className={`px-3.5 py-2 rounded-lg text-xs border ${
+                statusMessage.type === 'success'
+                  ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-200'
+                  : 'bg-red-950/50 border-red-500/40 text-red-200'
+              }`}
+            >
+              {statusMessage.text}
+            </div>
+          )}
+        </div>
+
+        {/* Área de resultados o versículos del capítulo */}
+        <div className="flex-1 overflow-y-auto p-5">
+          {searchQuery.trim().length >= 2 && !parsedReference ? (
+            <div className="max-w-3xl space-y-3">
+              <p className="text-xs text-[#8BA0C2] tabular-nums">
+                {searchHits.length} {searchHits.length === 1 ? 'resultado' : 'resultados'} para «
+                {searchQuery.trim()}»
+              </p>
+              {searchHits.length === 0 ? (
+                <div className="py-10 text-center text-sm text-slate-300 space-y-2">
+                  <p>No se encontraron versículos con esa palabra clave o cita.</p>
+                  <p className="text-xs text-[#8BA0C2]">
+                    Reemplaza public/rv1960.json con tu Biblia completa o importa un archivo .json externo.
+                  </p>
+                </div>
+              ) : (
+                searchHits.map((hit) => {
+                  const hitSlideId = `verse:${hit.bookName
+                    .toLowerCase()
+                    .replace(/\s+/g, '-')}:${hit.chapter}:${hit.verse}`;
+                  const isLiveHit = Boolean(activeSlideId && activeSlideId === hitSlideId);
+                  return (
+                    <div
+                      key={`${hit.bookAbbrev}-${hit.chapter}-${hit.verse}`}
+                      className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-start justify-between gap-4 transition-colors ${
+                        isLiveHit
+                          ? 'bg-[#1A3158] border-[#D4AF37] ring-1 ring-[#D4AF37]'
+                          : 'bg-[#112240] border-white/10 hover:border-[#D4AF37]/45'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-[#F3D06B] tabular-nums flex items-center gap-2">
+                          <span>
+                            {hit.bookName} {hit.chapter}:{hit.verse}
+                          </span>
+                          {isLiveHit && (
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-[#071222] bg-[#F3D06B] px-1.5 py-0.5 rounded">
+                              En vivo
+                            </span>
+                          )}
+                        </p>
+                        <p className="mt-1.5 text-sm text-slate-100 leading-relaxed">{hit.text}</p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleAddSingleVerseToRundown(hit.bookName, hit.chapter, hit.verse, hit.text)
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-200 bg-[#0A192F] hover:bg-[#1A3158] border border-white/15 rounded-lg cursor-pointer"
+                        >
+                          <ListPlus className="w-3.5 h-3.5 text-[#F3D06B]" />
+                          <span>Cola</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedBookAbbrev(hit.bookAbbrev);
+                            setSelectedChapterNum(hit.chapter);
+                            setActiveVerseNum(hit.verse);
+                            const slide = buildVerseSlide(
+                              hit.bookName,
+                              hit.chapter,
+                              hit.verse,
+                              hit.text
+                            );
+                            onProjectVerseLive(slide, `${hit.bookName} ${hit.chapter}:${hit.verse}`);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#071222] bg-[#D4AF37] hover:bg-[#F3D06B] rounded-lg cursor-pointer whitespace-nowrap"
+                        >
+                          <Play className="w-3 h-3" />
+                          <span>Proyectar en Vivo</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          ) : activeChapter && selectedBook ? (
+            <div className="max-w-3xl space-y-4">
+              {/* Tarjeta destacada del versículo activo para proyección rápida */}
+              {activeVerse && (() => {
+                const activeCardSlideId = `verse:${selectedBook.name
+                  .toLowerCase()
+                  .replace(/\s+/g, '-')}:${activeChapter.chapter}:${activeVerse.verse}`;
+                const isCardLive = Boolean(activeSlideId && activeSlideId === activeCardSlideId);
+                return (
+                  <div
+                    className={`p-5 rounded-xl bg-[#071222] border space-y-3 transition-colors ${
+                      isCardLive
+                        ? 'border-[#D4AF37] ring-1 ring-[#D4AF37]'
+                        : 'border-[#D4AF37]/55'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-sm font-semibold text-[#F3D06B] tabular-nums">
+                        <BookOpen className="w-4 h-4" />
+                        <span>
+                          {selectedBook.name} {activeChapter.chapter}:{activeVerse.verse}
+                        </span>
+                        {isCardLive && (
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-[#071222] bg-[#F3D06B] px-1.5 py-0.5 rounded">
+                            En vivo
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[11px] text-[#8BA0C2]">
+                        {bible.abbreviation || bible.version}
+                      </span>
+                    </div>
+                    <p className="font-[family-name:var(--font-display)] text-lg sm:text-xl text-white leading-relaxed">
+                      {activeVerse.text}
+                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={!prevTarget}
+                          onClick={() => handleStepVerse(-1, true)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-100 bg-[#112240] hover:bg-[#1A3158] border border-white/15 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg cursor-pointer whitespace-nowrap"
+                        >
+                          <ChevronLeft className="w-3.5 h-3.5" />
+                          <span>Versículo Anterior</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!nextTarget}
+                          onClick={() => handleStepVerse(1, true)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-100 bg-[#112240] hover:bg-[#1A3158] border border-white/15 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg cursor-pointer whitespace-nowrap"
+                        >
+                          <span>Versículo Siguiente</span>
+                          <ChevronRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleAddSingleVerseToRundown(
+                              selectedBook.name,
+                              activeChapter.chapter,
+                              activeVerse.verse,
+                              activeVerse.text
+                            )
+                          }
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-100 bg-[#112240] hover:bg-[#1A3158] border border-white/15 rounded-lg cursor-pointer whitespace-nowrap"
+                        >
+                          <ListPlus className="w-3.5 h-3.5 text-[#F3D06B]" />
+                          <span>Agregar a Cola</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const slide = buildVerseSlide(
+                              selectedBook.name,
+                              activeChapter.chapter,
+                              activeVerse.verse,
+                              activeVerse.text
+                            );
+                            onProjectVerseLive(
+                              slide,
+                              `${selectedBook.name} ${activeChapter.chapter}:${activeVerse.verse}`
+                            );
+                          }}
+                          className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold text-[#071222] bg-[#D4AF37] hover:bg-[#F3D06B] rounded-lg cursor-pointer whitespace-nowrap shadow-sm"
+                        >
+                          <Play className="w-3.5 h-3.5" />
+                          <span>Proyectar en Vivo</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Lista completa del capítulo */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between pb-1">
+                  <span className="text-xs font-semibold text-slate-200 tabular-nums">
+                    {selectedBook.name} {activeChapter.chapter} · {activeChapter.verses.length}{' '}
+                    {activeChapter.verses.length === 1 ? 'versículo' : 'versículos'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={selectAllChapter}
+                    className="text-xs font-medium text-[#F3D06B] hover:underline cursor-pointer"
+                  >
+                    {selectedVerses.length === activeChapter.verses.length
+                      ? 'Deseleccionar todos'
+                      : 'Seleccionar todos'}
+                  </button>
+                </div>
+
+                {activeChapter.verses.map((v) => {
+                  const checked = selectedVerses.includes(v.verse);
+                  const isActiveVerse = v.verse === activeVerse?.verse;
+                  const verseSlideId = `verse:${selectedBook.name
+                    .toLowerCase()
+                    .replace(/\s+/g, '-')}:${activeChapter.chapter}:${v.verse}`;
+                  const isLiveVerse = Boolean(activeSlideId && activeSlideId === verseSlideId);
+                  return (
+                    <div
+                      key={v.verse}
+                      className={`group w-full text-left p-3.5 rounded-xl border transition-colors flex items-start gap-3 ${
+                        isLiveVerse
+                          ? 'bg-[#1A3158] border-[#D4AF37] ring-1 ring-[#D4AF37]'
+                          : isActiveVerse
+                            ? 'bg-[#1A3158]/80 border-[#D4AF37]/60'
+                            : checked
+                              ? 'bg-[#1A3158]/60 border-[#D4AF37]/45'
+                              : 'bg-[#112240]/70 border-white/10 hover:border-[#D4AF37]/45'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => toggleVerse(v.verse)}
+                        aria-label={`Seleccionar versículo ${v.verse}`}
+                        className={`mt-0.5 w-5 h-5 rounded flex items-center justify-center shrink-0 border cursor-pointer ${
+                          checked
+                            ? 'bg-[#D4AF37] border-[#D4AF37] text-[#071222]'
+                            : 'border-white/25 bg-[#0A192F]'
+                        }`}
+                      >
+                        {checked && <Check className="w-3.5 h-3.5" />}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleVerseSelect(v.verse, true)}
+                        className="flex-1 min-w-0 text-left text-sm leading-relaxed text-slate-100 cursor-pointer"
+                      >
+                        <span className="font-[family-name:var(--font-mono)] text-xs font-semibold text-[#F3D06B] mr-2 tabular-nums">
+                          {v.verse}
+                        </span>
+                        {v.text}
+                        {isLiveVerse && (
+                          <span className="ml-2 text-[11px] font-semibold text-[#F3D06B] whitespace-nowrap">
+                            · En vivo
+                          </span>
+                        )}
+                      </button>
+
+                      <div className="flex items-center gap-1 shrink-0 opacity-80 group-hover:opacity-100 transition-opacity">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleAddSingleVerseToRundown(
+                              selectedBook.name,
+                              activeChapter.chapter,
+                              v.verse,
+                              v.text
+                            )
+                          }
+                          title="Agregar versículo a la cola"
+                          aria-label={`Agregar ${selectedBook.name} ${activeChapter.chapter}:${v.verse} a la cola`}
+                          className="p-1.5 text-slate-300 hover:text-[#F3D06B] bg-[#0A192F] rounded-md cursor-pointer"
+                        >
+                          <ListPlus className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveVerseNum(v.verse);
+                            const slide = buildVerseSlide(
+                              selectedBook.name,
+                              activeChapter.chapter,
+                              v.verse,
+                              v.text
+                            );
+                            onProjectVerseLive(
+                              slide,
+                              `${selectedBook.name} ${activeChapter.chapter}:${v.verse}`
+                            );
+                          }}
+                          title="Proyectar este versículo"
+                          aria-label={`Proyectar ${selectedBook.name} ${activeChapter.chapter}:${v.verse}`}
+                          className="p-1.5 text-[#071222] bg-[#D4AF37] hover:bg-[#F3D06B] rounded-md cursor-pointer"
+                        >
+                          <Play className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}

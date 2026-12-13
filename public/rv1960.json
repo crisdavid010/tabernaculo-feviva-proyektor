@@ -1,0 +1,18 @@
+{
+  "version": "Reina-Valera 1960",
+  "abreviatura": "RV1960",
+  "iglesia": "Tabernáculo Fe Viva",
+  "total_versiculos": 2,
+  "libros": {
+    "Génesis": {
+      "1": {
+        "1": "En el principio creó Dios los cielos y la tierra."
+      }
+    },
+    "Juan": {
+      "3": {
+        "16": "Porque de tal manera amó Dios al mundo, que ha dado a su Hijo unigénito, para que todo aquel que en él cree, no se pierda, mas tenga vida eterna."
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Tabernáculo Fe Viva - ProPresenter Web",
+  "description": "Sistema web de proyección en vivo para la iglesia Tabernáculo Fe Viva con librería de canciones, selector bíblico RV1960, ventana de proyección sincronizada, avisos en movimiento y cuenta regresiva.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
