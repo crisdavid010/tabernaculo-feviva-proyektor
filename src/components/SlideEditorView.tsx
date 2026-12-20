@@ -4,6 +4,7 @@ import {
   AlignRight,
   ArrowDown,
   ArrowUp,
+  Copy,
   FileText,
   Image as ImageIcon,
   Play,
@@ -11,32 +12,43 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { getProjectionFontMeta } from '../config/projectionFonts';
 import type {
   AppSettings,
-  FontFamilyOption,
+  CustomFontRecord,
   Presentation,
   PresentationCategory,
   SlideBackground,
   SlideItem,
   TextAlignment,
+  TextPosition,
 } from '../types';
 import { generateId, splitLyricsIntoSlides } from '../utils/format';
+import { ProjectionFontSelect } from './ProjectionFontSelect';
 import { ProjectionSurface } from './ProjectionSurface';
 
 interface SlideEditorViewProps {
   presentation: Presentation | null;
   logoBackground: SlideBackground;
   settings: AppSettings;
+  customFonts?: CustomFontRecord[];
+  fontsVersion?: number;
+  liveSafeLock?: boolean;
   onSavePresentation: (updated: Presentation) => void;
   onOpenBackgroundPicker: (target: 'presentation' | 'slide', slideId?: string) => void;
   onGoLive: (presentationId: string, slideIndex: number) => void;
   onCreateNew: () => void;
 }
 
+const SECTION_PRESETS = ['Estrofa 1', 'Estrofa 2', 'Pre-Coro', 'Coro', 'Puente', 'Final'];
+
 export function SlideEditorView({
   presentation,
   logoBackground,
   settings,
+  customFonts = [],
+  fontsVersion = 0,
+  liveSafeLock = false,
   onSavePresentation,
   onOpenBackgroundPicker,
   onGoLive,
@@ -78,6 +90,7 @@ export function SlideEditorView({
 
   const activeSlideIndex = presentation.slides.findIndex((s) => s.id === selectedSlideId);
   const activeSlide = activeSlideIndex >= 0 ? presentation.slides[activeSlideIndex] : null;
+  const activeBg = activeSlide?.backgroundOverride ?? presentation.defaultBackground;
 
   const updatePresentation = (patch: Partial<Presentation>) => {
     onSavePresentation({
@@ -93,14 +106,30 @@ export function SlideEditorView({
     });
   };
 
+  const updateActiveScrim = (scrimOpacity: number) => {
+    if (!activeSlide) return;
+    const clamped = Math.max(0, Math.min(0.85, scrimOpacity));
+    if (activeSlide.backgroundOverride) {
+      updateSlide(activeSlide.id, {
+        backgroundOverride: { ...activeSlide.backgroundOverride, scrimOpacity: clamped },
+      });
+    } else {
+      updatePresentation({
+        defaultBackground: { ...presentation.defaultBackground, scrimOpacity: clamped },
+      });
+    }
+  };
+
   const addSlide = () => {
     const newSlide: SlideItem = {
       id: generateId('slide'),
       label: `Diapositiva ${presentation.slides.length + 1}`,
       text: '',
       fontSize: settings.defaultFontSize,
+      autoFit: settings.autoFitEnabled ?? true,
       fontFamily: settings.defaultFontFamily,
       align: 'center',
+      textPosition: 'center',
     };
     updatePresentation({
       slides: [...presentation.slides, newSlide],
@@ -108,7 +137,22 @@ export function SlideEditorView({
     setSelectedSlideId(newSlide.id);
   };
 
+  const duplicateSlide = (index: number) => {
+    const source = presentation.slides[index];
+    if (!source) return;
+    const copy: SlideItem = {
+      ...source,
+      id: generateId('slide'),
+      label: `${source.label || `Diapositiva ${index + 1}`}`,
+    };
+    const nextSlides = [...presentation.slides];
+    nextSlides.splice(index + 1, 0, copy);
+    updatePresentation({ slides: nextSlides });
+    setSelectedSlideId(copy.id);
+  };
+
   const deleteSlide = (slideId: string) => {
+    if (liveSafeLock) return;
     const nextSlides = presentation.slides.filter((s) => s.id !== slideId);
     updatePresentation({ slides: nextSlides });
     if (selectedSlideId === slideId) {
@@ -138,6 +182,8 @@ export function SlideEditorView({
     setBulkText('');
     setShowBulkPaste(false);
   };
+
+  const isSlideAutoFit = activeSlide?.autoFit ?? settings.autoFitEnabled ?? true;
 
   return (
     <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden bg-[#0c0d11]">
@@ -193,7 +239,7 @@ export function SlideEditorView({
             className="w-full inline-flex items-center justify-center gap-2 py-2 px-3 text-xs font-medium text-[#e6e8ed] bg-[#0c0d11] hover:bg-[#191c24] border border-[rgba(245,246,248,0.12)] rounded-[2px] transition-colors cursor-pointer"
           >
             <ImageIcon className="w-3.5 h-3.5 text-[#d4af37]" />
-            <span>Fondo general: {presentation.defaultBackground.name}</span>
+            <span className="truncate">Fondo general: {presentation.defaultBackground.name}</span>
           </button>
         </div>
 
@@ -260,7 +306,7 @@ export function SlideEditorView({
           </div>
         )}
 
-        {/* Lista de diapositivas */}
+        {/* Lista de diapositivas (Arrangements / Reordenamiento / Duplicado) */}
         <div className="flex-1 overflow-y-auto divide-y divide-[rgba(245,246,248,0.08)]">
           {presentation.slides.map((slide, idx) => {
             const isSelected = slide.id === selectedSlideId;
@@ -308,9 +354,18 @@ export function SlideEditorView({
                   </button>
                   <button
                     type="button"
+                    onClick={() => duplicateSlide(idx)}
+                    className="p-1 text-[#828795] hover:text-[#d4af37] cursor-pointer"
+                    title="Duplicar sección (ideal para repetir Coro)"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={liveSafeLock}
                     onClick={() => deleteSlide(slide.id)}
-                    className="p-1 text-[#828795] hover:text-red-400 cursor-pointer"
-                    title="Eliminar diapositiva"
+                    className="p-1 text-[#828795] hover:text-red-400 disabled:opacity-25 disabled:cursor-not-allowed cursor-pointer"
+                    title={liveSafeLock ? 'Bloqueado por Seguro en Vivo' : 'Eliminar diapositiva'}
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -321,7 +376,7 @@ export function SlideEditorView({
         </div>
       </div>
 
-      {/* Área derecha: Vista previa en grande + campos de edición de la diapositiva seleccionada */}
+      {/* Área derecha: Vista previa en grande + Looks / Propiedades de diapositiva */}
       <div className="flex-1 overflow-y-auto p-6">
         {activeSlide ? (
           <div className="max-w-3xl mx-auto space-y-6">
@@ -331,7 +386,7 @@ export function SlideEditorView({
                   Editando diapositiva {activeSlideIndex + 1}
                 </h2>
                 <p className="text-xs text-[#828795]">
-                  Los cambios se guardan automáticamente en este navegador.
+                  Los cambios se guardan y sincronizan en vivo automáticamente.
                 </p>
               </div>
               <button
@@ -348,26 +403,42 @@ export function SlideEditorView({
             <div className="rounded-[2px] overflow-hidden ring-1 ring-[#d4af37]/45 shadow-xl bg-black">
               <ProjectionSurface
                 slide={activeSlide}
-                background={activeSlide.backgroundOverride ?? presentation.defaultBackground}
+                background={activeBg}
                 mode="normal"
                 logoBackground={logoBackground}
                 settings={settings}
+                customFonts={customFonts}
+                fontsVersion={fontsVersion}
               />
             </div>
 
-            {/* Formulario de edición */}
+            {/* Etiqueta y subtítulo */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <label className="block">
-                <span className="block text-xs font-medium text-[#c8ccd6] mb-1.5">
-                  Etiqueta (ej. Estrofa 1, Coro, Salmo 23:1)
-                </span>
-                <input
-                  type="text"
-                  value={activeSlide.label}
-                  onChange={(e) => updateSlide(activeSlide.id, { label: e.target.value })}
-                  className="w-full px-3 py-2 text-sm text-white bg-[#13151b] border border-[rgba(245,246,248,0.12)] rounded-[2px] focus:border-[#d4af37] focus:outline-none"
-                />
-              </label>
+              <div className="space-y-1.5">
+                <label className="block">
+                  <span className="block text-xs font-medium text-[#c8ccd6] mb-1.5">
+                    Etiqueta de sección (atajos rápidos 1–9)
+                  </span>
+                  <input
+                    type="text"
+                    value={activeSlide.label}
+                    onChange={(e) => updateSlide(activeSlide.id, { label: e.target.value })}
+                    className="w-full px-3 py-2 text-sm text-white bg-[#13151b] border border-[rgba(245,246,248,0.12)] rounded-[2px] focus:border-[#d4af37] focus:outline-none"
+                  />
+                </label>
+                <div className="flex flex-wrap gap-1">
+                  {SECTION_PRESETS.map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => updateSlide(activeSlide.id, { label: preset })}
+                      className="px-2 py-0.5 text-[10px] font-[family-name:var(--font-mono)] text-[#c8ccd6] hover:text-[#d4af37] bg-[#13151b] border border-[rgba(245,246,248,0.08)] rounded-[2px] cursor-pointer"
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
               <label className="block">
                 <span className="block text-xs font-medium text-[#c8ccd6] mb-1.5">
@@ -396,72 +467,142 @@ export function SlideEditorView({
               />
             </label>
 
-            {/* Estilo y fondo individual */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4 border-t border-[rgba(245,246,248,0.08)]">
-              <label className="block">
-                <span className="block text-xs font-medium text-[#c8ccd6] mb-1.5">
-                  Tamaño de letra ({activeSlide.fontSize ?? settings.defaultFontSize}px)
-                </span>
-                <input
-                  type="range"
-                  min={24}
-                  max={76}
-                  step={2}
-                  value={activeSlide.fontSize ?? settings.defaultFontSize}
-                  onChange={(e) =>
-                    updateSlide(activeSlide.id, { fontSize: Number(e.target.value) })
-                  }
-                  className="w-full accent-[#d4af37] cursor-pointer mt-2"
-                />
-              </label>
-
-              <div>
-                <span className="block text-xs font-medium text-[#c8ccd6] mb-1.5">Alineación</span>
-                <div className="grid grid-cols-3 gap-1 p-1 bg-[#090a0d] rounded-[2px] border border-[rgba(245,246,248,0.08)]">
-                  {(['left', 'center', 'right'] as TextAlignment[]).map((al) => {
-                    const active = (activeSlide.align ?? 'center') === al;
-                    return (
-                      <button
-                        key={al}
-                        type="button"
-                        onClick={() => updateSlide(activeSlide.id, { align: al })}
-                        className={`py-1.5 flex items-center justify-center rounded-[2px] cursor-pointer transition-colors ${
-                          active
-                            ? 'bg-[#13151b] text-[#d4af37]'
-                            : 'text-[#828795] hover:text-white'
-                        }`}
-                        title={
-                          al === 'left' ? 'Izquierda' : al === 'right' ? 'Derecha' : 'Centrado'
-                        }
-                      >
-                        {al === 'left' ? (
-                          <AlignLeft className="w-4 h-4" />
-                        ) : al === 'right' ? (
-                          <AlignRight className="w-4 h-4" />
-                        ) : (
-                          <AlignCenter className="w-4 h-4" />
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
+            {/* Propiedades de diapositiva (Looks / Tema por ítem) */}
+            <div className="p-4 rounded-[2px] bg-[#13151b]/70 border border-[rgba(245,246,248,0.08)] space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="font-[family-name:var(--font-mono)] text-[11px] uppercase tracking-[0.14em] text-[#d4af37]">
+                  Propiedades de Diapositiva (Look)
+                </h3>
+                <label className="inline-flex items-center gap-2 text-xs text-[#e6e8ed] cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={isSlideAutoFit}
+                    onChange={(e) => updateSlide(activeSlide.id, { autoFit: e.target.checked })}
+                    className="accent-[#d4af37] cursor-pointer"
+                  />
+                  <span>Auto-Fit a ventana completa</span>
+                </label>
               </div>
 
-              <label className="block">
-                <span className="block text-xs font-medium text-[#c8ccd6] mb-1.5">Tipografía</span>
-                <select
-                  value={activeSlide.fontFamily ?? settings.defaultFontFamily}
-                  onChange={(e) =>
-                    updateSlide(activeSlide.id, {
-                      fontFamily: e.target.value as FontFamilyOption,
-                    })
-                  }
-                  className="w-full px-3 py-2 text-xs text-white bg-[#13151b] border border-[rgba(245,246,248,0.12)] rounded-[2px] focus:border-[#d4af37] focus:outline-none cursor-pointer"
-                >
-                  <option value="sans">Moderna legible (Plus Jakarta)</option>
-                  <option value="display">Solemne serif (Cinzel)</option>
-                </select>
-              </label>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <label className="block">
+                  <span className="block text-xs font-medium text-[#c8ccd6] mb-1.5">
+                    Tamaño {isSlideAutoFit ? '(Auto-Fit activo)' : `(${activeSlide.fontSize ?? settings.defaultFontSize}px)`}
+                  </span>
+                  <input
+                    type="range"
+                    min={24}
+                    max={96}
+                    step={2}
+                    value={activeSlide.fontSize ?? settings.defaultFontSize}
+                    onChange={(e) =>
+                      updateSlide(activeSlide.id, {
+                        fontSize: Number(e.target.value),
+                        autoFit: false,
+                      })
+                    }
+                    className="w-full accent-[#d4af37] cursor-pointer mt-2"
+                  />
+                </label>
+
+                <div>
+                  <span className="block text-xs font-medium text-[#c8ccd6] mb-1.5">Alineación</span>
+                  <div className="grid grid-cols-3 gap-1 p-1 bg-[#090a0d] rounded-[2px] border border-[rgba(245,246,248,0.08)]">
+                    {(['left', 'center', 'right'] as TextAlignment[]).map((al) => {
+                      const active = (activeSlide.align ?? 'center') === al;
+                      return (
+                        <button
+                          key={al}
+                          type="button"
+                          onClick={() => updateSlide(activeSlide.id, { align: al })}
+                          className={`py-1.5 flex items-center justify-center rounded-[2px] cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-[#13151b] text-[#d4af37]'
+                              : 'text-[#828795] hover:text-white'
+                          }`}
+                          title={
+                            al === 'left' ? 'Izquierda' : al === 'right' ? 'Derecha' : 'Centrado'
+                          }
+                        >
+                          {al === 'left' ? (
+                            <AlignLeft className="w-4 h-4" />
+                          ) : al === 'right' ? (
+                            <AlignRight className="w-4 h-4" />
+                          ) : (
+                            <AlignCenter className="w-4 h-4" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <label className="block">
+                  <span className="block text-xs font-medium text-[#c8ccd6] mb-1.5">
+                    Tipografía de proyección
+                  </span>
+                  <ProjectionFontSelect
+                    value={activeSlide.fontFamily ?? settings.defaultFontFamily}
+                    onChange={(family) =>
+                      updateSlide(activeSlide.id, {
+                        fontFamily: family,
+                        fontWeight: getProjectionFontMeta(family, customFonts).recommendedWeight,
+                      })
+                    }
+                    customFonts={customFonts}
+                    preferredCategory={presentation.category === 'biblia' ? 'biblia' : 'cancion'}
+                    ariaLabel="Tipografía de la diapositiva"
+                    className="w-full px-3 py-2 text-xs text-white bg-[#0A192F] border border-[#D4AF37]/35 rounded-[2px] focus:border-[#D4AF37] focus:outline-none cursor-pointer"
+                  />
+                </label>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-3 border-t border-[rgba(245,246,248,0.08)]">
+                <div>
+                  <span className="block text-xs font-medium text-[#c8ccd6] mb-1.5">
+                    Posición en pantalla
+                  </span>
+                  <div className="grid grid-cols-2 gap-1 p-1 bg-[#090a0d] rounded-[2px] border border-[rgba(245,246,248,0.08)]">
+                    {(
+                      [
+                        { id: 'center', label: 'Centrado' },
+                        { id: 'lower-third', label: 'Tercio inferior' },
+                      ] as Array<{ id: TextPosition; label: string }>
+                    ).map((pos) => {
+                      const active = (activeSlide.textPosition ?? 'center') === pos.id;
+                      return (
+                        <button
+                          key={pos.id}
+                          type="button"
+                          onClick={() => updateSlide(activeSlide.id, { textPosition: pos.id })}
+                          className={`py-1.5 text-xs font-medium rounded-[2px] cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-[#13151b] text-[#d4af37]'
+                              : 'text-[#828795] hover:text-white'
+                          }`}
+                        >
+                          {pos.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <label className="block">
+                  <span className="block text-xs font-medium text-[#c8ccd6] mb-1.5">
+                    Oscurecer fondo ({Math.round((activeBg.scrimOpacity ?? 0) * 100)}%)
+                  </span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={85}
+                    step={5}
+                    value={Math.round((activeBg.scrimOpacity ?? 0) * 100)}
+                    onChange={(e) => updateActiveScrim(Number(e.target.value) / 100)}
+                    className="w-full accent-[#d4af37] cursor-pointer mt-2"
+                  />
+                </label>
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[rgba(245,246,248,0.08)]">
@@ -477,9 +618,7 @@ export function SlideEditorView({
                 {activeSlide.backgroundOverride && (
                   <button
                     type="button"
-                    onClick={() =>
-                      updateSlide(activeSlide.id, { backgroundOverride: null })
-                    }
+                    onClick={() => updateSlide(activeSlide.id, { backgroundOverride: null })}
                     className="px-3 py-1.5 text-xs text-[#c8ccd6] hover:text-white cursor-pointer"
                   >
                     Quitar fondo propio

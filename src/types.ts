@@ -10,7 +10,45 @@ export type ProjectionMode = 'normal' | 'black' | 'clear-text' | 'logo';
 
 export type TextAlignment = 'center' | 'left' | 'right';
 
-export type FontFamilyOption = 'sans' | 'display';
+export type TextPosition = 'center' | 'lower-third';
+
+export type OutputStyle = 'standard' | 'lower-third' | 'chroma-green' | 'chroma-blue';
+
+export type ProjectionFontCategory = 'biblia' | 'cancion' | 'titulo' | 'mono';
+
+export type BuiltinFontFamilyOption =
+  | 'sans'
+  | 'display'
+  | 'montserrat'
+  | 'inter'
+  | 'poppins'
+  | 'raleway'
+  | 'nunito'
+  | 'oswald'
+  | 'barlow-condensed'
+  | 'bebas'
+  | 'playfair'
+  | 'merriweather'
+  | 'lora'
+  | 'eb-garamond'
+  | 'newsreader'
+  | 'roboto-slab'
+  | 'bitter'
+  | 'geist-mono';
+
+/** Permite fuentes integradas del catálogo o fuentes locales cargadas (`custom:<id>`) */
+export type FontFamilyOption = BuiltinFontFamilyOption | `custom:${string}`;
+
+export interface CustomFontRecord {
+  id: `custom:${string}`;
+  label: string;
+  familyName: string;
+  category: ProjectionFontCategory;
+  recommendedWeight: number;
+  fileName: string;
+  mediaId: string;
+  createdAt: number;
+}
 
 export type TickerPosition = 'bottom' | 'top';
 
@@ -51,8 +89,13 @@ export interface SlideItem {
   backgroundOverride?: SlideBackground | null;
   /** Tamaño de fuente base en px a escala de 1280x720 (cq/relativo) */
   fontSize?: number;
+  /** Si es true (o undefined cuando settings.autoFitEnabled es true), ajusta el texto automáticamente al contenedor */
+  autoFit?: boolean;
   align?: TextAlignment;
+  /** Posición vertical del bloque de texto (centrado o tercio inferior) */
+  textPosition?: TextPosition;
   fontFamily?: FontFamilyOption;
+  fontWeight?: number;
   parallelText?: string;
   parallelSubtitle?: string;
 }
@@ -170,6 +213,8 @@ export interface AppSettings {
   isCustomLogo: boolean;
   defaultFontSize: number;
   defaultFontFamily: FontFamilyOption;
+  /** Auto-ajuste real al tamaño de la ventana por defecto */
+  autoFitEnabled?: boolean;
   /** Transición suave (fade) al cambiar de diapositiva o fondo */
   fadeEnabled?: boolean;
   fadeDurationMs?: number;
@@ -179,6 +224,7 @@ export interface LiveOutputState {
   activePresentationId: string | null;
   activeSlideIndex: number;
   mode: ProjectionMode;
+  outputStyle?: OutputStyle;
   logoBackground: SlideBackground;
 }
 
@@ -206,6 +252,7 @@ export interface LiveProjectionState {
   reference: string;
   backgroundUrl: string;
   displayMode: ProjectionMode;
+  outputStyle?: OutputStyle;
   tickerText: string;
   timer: CountdownConfig;
   /** ID exacto de la diapositiva, versículo o estrofa activa en vivo */
@@ -231,6 +278,11 @@ export interface LiveProjectionState {
   transitionDurationMs?: number;
   /** Información de vista previa del siguiente elemento */
   nextItem?: NextPreviewInfo | null;
+  /** Tipografía y peso efectivos sincronizados para ventana secundaria / OBS */
+  fontFamily?: FontFamilyOption;
+  fontWeight?: number;
+  /** Metadatos de fuente local personalizada si la diapositiva activa usa una */
+  customFont?: CustomFontRecord | null;
   /** Datos completos para fidelidad visual de fondo, fuente, alineación y logo */
   slide: SlideItem | null;
   background: SlideBackground;
@@ -244,10 +296,19 @@ export interface LiveProjectionState {
 export type SyncProjectionPayload = LiveProjectionState;
 
 export interface SyncMessage {
-  type: 'STATE_UPDATE' | 'REQUEST_STATE' | 'REQUEST_MEDIA' | 'MEDIA_DATA' | 'PING' | 'PONG';
+  type:
+    | 'STATE_UPDATE'
+    | 'REQUEST_STATE'
+    | 'REQUEST_MEDIA'
+    | 'MEDIA_DATA'
+    | 'REQUEST_FONT'
+    | 'FONT_DATA'
+    | 'PING'
+    | 'PONG';
   payload?: LiveProjectionState;
   mediaId?: string;
   mediaType?: 'image' | 'video';
+  fontRecord?: CustomFontRecord;
   dataUrl?: string;
   buffer?: ArrayBuffer;
   mimeType?: string;

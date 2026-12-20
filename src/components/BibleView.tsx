@@ -10,18 +10,35 @@ import {
   RotateCcw,
   Search,
   Upload,
+  X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  BIBLE_FONT_STORAGE_KEY,
+  DEFAULT_BIBLE_FONT,
+  getProjectionFontMeta,
+  loadSavedModuleFont,
+} from '../config/projectionFonts';
 import { PRESET_BACKGROUNDS } from '../data/presets';
 import { parseBibleJson, RV1960_SAMPLE } from '../data/rv1960Sample';
-import type { BibleDataset, NextPreviewInfo, Presentation, RundownItem, SlideItem } from '../types';
+import type {
+  BibleDataset,
+  CustomFontRecord,
+  FontFamilyOption,
+  NextPreviewInfo,
+  Presentation,
+  RundownItem,
+  SlideItem,
+} from '../types';
 import { normalizeText, parseBibleReference } from '../utils/bibleSearch';
 import { generateId } from '../utils/format';
+import { ProjectionFontSelect } from './ProjectionFontSelect';
 
 interface BibleViewProps {
   bible: BibleDataset | null;
   secondBible?: BibleDataset | null;
   activeSlideId?: string | null;
+  customFonts?: CustomFontRecord[];
   isLoadingPublicBible: boolean;
   onImportBible: (dataset: BibleDataset) => Promise<void> | void;
   onImportSecondBible?: (dataset: BibleDataset) => Promise<void> | void;
@@ -33,6 +50,7 @@ interface BibleViewProps {
   onCreatePresentationFromBible: (presentation: Presentation, goLiveNow: boolean) => void;
   onProjectVerseLive: (slide: SlideItem, presentationTitle: string) => void;
   onAddRundownItem: (item: RundownItem) => void;
+  onApplyGlobalFont?: (family: FontFamilyOption) => void;
   onUpdateNextPreview?: (next: NextPreviewInfo | null) => void;
 }
 
@@ -104,14 +122,17 @@ function BibleViewContent({
   bible,
   secondBible = null,
   activeSlideId = null,
+  customFonts = [],
   isLoadingPublicBible,
   onImportBible,
   onImportSecondBible,
+  onClearSecondBible,
   onReloadPublicBible,
   onResetBible,
   onCreatePresentationFromBible,
   onProjectVerseLive,
   onAddRundownItem,
+  onApplyGlobalFont,
   onUpdateNextPreview,
 }: BibleViewContentProps) {
   const [testamentFilter, setTestamentFilter] = useState<TestamentFilter>('all');
@@ -138,51 +159,36 @@ function BibleViewContent({
     return saved === 'true';
   });
 
-  const secondBibleInputRef = useRef<HTMLInputElement>(null);
+  const [bibleFontFamily, setBibleFontFamily] = useState<FontFamilyOption>(() =>
+    loadSavedModuleFont(
+      BIBLE_FONT_STORAGE_KEY,
+      'tfv_bible_font_family',
+      DEFAULT_BIBLE_FONT,
+      customFonts
+    )
+  );
+  const bibleFontMeta = useMemo(
+    () => getProjectionFontMeta(bibleFontFamily, customFonts),
+    [bibleFontFamily, customFonts]
+  );
 
-  const computeAutoFitSize = (text: string): number => {
-    const len = text.length;
-    if (len > 350) return 30;
-    if (len > 250) return 36;
-    if (len > 180) return 42;
-    if (len > 120) return 50;
-    if (len > 70) return 62;
-    return 76;
-  };
+  const secondBibleInputRef = useRef<HTMLInputElement>(null);
 
   const [bibleFontSize, setBibleFontSize] = useState<number>(() => {
     const saved = localStorage.getItem('tfv_bible_font_size');
     const parsed = saved ? Number(saved) : NaN;
-    return isNaN(parsed) ? 44 : Math.max(24, Math.min(96, parsed));
+    return isNaN(parsed) ? 54 : Math.max(24, Math.min(96, parsed));
   });
-
-  const handleFontSizeChange = (val: number) => {
-    const clamped = Math.max(24, Math.min(96, val));
-    setBibleFontSize(clamped);
-    localStorage.setItem('tfv_bible_font_size', String(clamped));
-    if (autoFitEnabled) {
-      setAutoFitEnabled(false);
-      localStorage.setItem('tfv_bible_autofit', 'false');
-    }
-  };
-
-  const handleToggleAutoFit = (checked: boolean) => {
-    setAutoFitEnabled(checked);
-    localStorage.setItem('tfv_bible_autofit', String(checked));
-  };
-
-  const handleToggleParallel = (checked: boolean) => {
-    setParallelBibleEnabled(checked);
-    localStorage.setItem('tfv_parallel_bible_enabled', String(checked));
-  };
 
   const getParallelVerseText = (
     bookAbbrev: string,
     bookName: string,
     chapterNum: number,
-    verseNum: number
+    verseNum: number,
+    forceParallel?: boolean
   ): { text?: string; subtitle?: string } => {
-    if (!parallelBibleEnabled || !secondBible) return {};
+    const useParallel = forceParallel ?? parallelBibleEnabled;
+    if (!useParallel || !secondBible) return {};
     const secBook = secondBible.books.find(
       (b) =>
         b.abbrev.toLowerCase() === bookAbbrev.toLowerCase() ||
@@ -364,19 +370,107 @@ function BibleViewContent({
     bookName: string,
     chapter: number,
     verse: number,
-    text: string
+    text: string,
+    overrides?: {
+      fontSize?: number;
+      autoFit?: boolean;
+      fontFamily?: FontFamilyOption;
+      parallel?: boolean;
+      bookAbbrev?: string;
+    }
   ): SlideItem => {
     const refLabel = `${bookName} ${chapter}:${verse}`;
     const safeBook = bookName.toLowerCase().replace(/\s+/g, '-');
+    const resolvedAbbrev = overrides?.bookAbbrev ?? selectedBook?.abbrev ?? '';
+    const parallelData = getParallelVerseText(
+      resolvedAbbrev,
+      bookName,
+      chapter,
+      verse,
+      overrides?.parallel
+    );
+    const chosenFamily = overrides?.fontFamily ?? bibleFontFamily;
+    const chosenFontMeta = getProjectionFontMeta(chosenFamily, customFonts);
     return {
       id: `verse:${safeBook}:${chapter}:${verse}`,
       label: refLabel,
       text,
       subtitle: `${refLabel} · ${bible.abbreviation || bible.version}`,
-      fontFamily: 'display',
-      fontSize: bibleFontSize,
+      fontFamily: chosenFamily,
+      fontWeight: chosenFontMeta.recommendedWeight,
+      fontSize: overrides?.fontSize ?? bibleFontSize,
+      autoFit: overrides?.autoFit ?? autoFitEnabled,
       align: 'center',
+      parallelText: parallelData.text,
+      parallelSubtitle: parallelData.subtitle,
     };
+  };
+
+  // Re-proyectar instantáneamente si el operador ajusta tamaño, Auto-Fit, fuente o paralela mientras el versículo está en vivo
+  const syncLiveVerseIfActive = (overrides: {
+    fontSize?: number;
+    autoFit?: boolean;
+    fontFamily?: FontFamilyOption;
+    parallel?: boolean;
+  }) => {
+    if (!selectedBook || !activeChapter || !activeVerse) return;
+    const expectedId = `verse:${selectedBook.name
+      .toLowerCase()
+      .replace(/\s+/g, '-')}:${activeChapter.chapter}:${activeVerse.verse}`;
+    if (activeSlideId === expectedId) {
+      const updatedSlide = buildVerseSlide(
+        selectedBook.name,
+        activeChapter.chapter,
+        activeVerse.verse,
+        activeVerse.text,
+        { ...overrides, bookAbbrev: selectedBook.abbrev }
+      );
+      onProjectVerseLive(
+        updatedSlide,
+        `${selectedBook.name} ${activeChapter.chapter}:${activeVerse.verse}`
+      );
+    }
+  };
+
+  const handleFontSizeChange = (val: number) => {
+    const clamped = Math.max(24, Math.min(96, val));
+    setBibleFontSize(clamped);
+    localStorage.setItem('tfv_bible_font_size', String(clamped));
+    setAutoFitEnabled(false);
+    localStorage.setItem('tfv_bible_autofit', 'false');
+    syncLiveVerseIfActive({ fontSize: clamped, autoFit: false });
+  };
+
+  const handleResetBibleSize = () => {
+    setBibleFontSize(54);
+    localStorage.setItem('tfv_bible_font_size', '54');
+    setAutoFitEnabled(true);
+    localStorage.setItem('tfv_bible_autofit', 'true');
+    syncLiveVerseIfActive({ fontSize: 54, autoFit: true });
+  };
+
+  const handleToggleAutoFit = (checked: boolean) => {
+    setAutoFitEnabled(checked);
+    localStorage.setItem('tfv_bible_autofit', String(checked));
+    syncLiveVerseIfActive({ autoFit: checked });
+  };
+
+  const handleToggleParallel = (checked: boolean) => {
+    setParallelBibleEnabled(checked);
+    localStorage.setItem('tfv_parallel_bible_enabled', String(checked));
+    syncLiveVerseIfActive({ parallel: checked });
+  };
+
+  const handleFontFamilyChange = (family: FontFamilyOption) => {
+    setBibleFontFamily(family);
+    localStorage.setItem(BIBLE_FONT_STORAGE_KEY, family);
+    syncLiveVerseIfActive({ fontFamily: family });
+  };
+
+  const handleResetBibleFont = () => {
+    setBibleFontFamily(DEFAULT_BIBLE_FONT);
+    localStorage.setItem(BIBLE_FONT_STORAGE_KEY, DEFAULT_BIBLE_FONT);
+    syncLiveVerseIfActive({ fontFamily: DEFAULT_BIBLE_FONT });
   };
 
   const handleBookChange = (abbrev: string) => {
@@ -586,14 +680,25 @@ function BibleViewContent({
           ? `${selectedBook.name} ${activeChapter.chapter}:${firstV}`
           : `${selectedBook.name} ${activeChapter.chapter}:${firstV}-${lastV}`;
 
+      const parallelParts = group
+        .map((g) => getParallelVerseText(selectedBook.abbrev, selectedBook.name, activeChapter.chapter, g.verse))
+        .filter((p) => Boolean(p.text));
+      const parallelText =
+        parallelParts.length > 0 ? parallelParts.map((p) => p.text).join('\n') : undefined;
+      const parallelSubtitle = parallelParts[0]?.subtitle;
+
       slides.push({
         id: generateId('verse'),
         label: rangeLabel,
         text: group.map((g) => g.text).join('\n'),
         subtitle: `${rangeLabel} · ${abbr}`,
-        fontFamily: 'display',
+        fontFamily: bibleFontFamily,
+        fontWeight: bibleFontMeta.recommendedWeight,
         fontSize: versesPerSlide === 2 ? Math.max(24, bibleFontSize - 4) : bibleFontSize,
+        autoFit: autoFitEnabled,
         align: 'center',
+        parallelText,
+        parallelSubtitle,
       });
     }
 
@@ -1007,19 +1112,18 @@ function BibleViewContent({
           )}
         </div>
 
-        {/* Control de tamaño de texto bíblico, Auto-Fit y Versión Paralela */}
+        {/* Control de tamaño de texto bíblico, tipografía, Auto-Fit y Versión Paralela */}
         <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 px-6 lg:px-9 py-2.5 border-b border-[rgba(245,246,248,0.08)] bg-[#13151b]/40">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex items-center gap-1.5">
               <span className="font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-[0.12em] text-[#d4af37]">
                 Tamaño:
               </span>
               <button
                 type="button"
-                disabled={autoFitEnabled}
                 onClick={() => handleFontSizeChange(bibleFontSize - 4)}
-                className="w-7 h-7 inline-flex items-center justify-center font-bold text-sm text-[#f5f6f8] bg-[#191c24] hover:border-[#d4af37] border border-[rgba(245,246,248,0.08)] rounded-[2px] cursor-pointer disabled:opacity-40"
-                title="Reducir tamaño"
+                className="w-7 h-7 inline-flex items-center justify-center font-bold text-sm text-[#f5f6f8] bg-[#191c24] hover:border-[#d4af37] border border-[rgba(245,246,248,0.08)] rounded-[2px] cursor-pointer"
+                title="Reducir tamaño (desactiva Auto-Fit)"
               >
                 -
               </button>
@@ -1028,65 +1132,112 @@ function BibleViewContent({
                 min={24}
                 max={96}
                 step={2}
-                disabled={autoFitEnabled}
                 value={bibleFontSize}
                 onChange={(e) => handleFontSizeChange(Number(e.target.value))}
-                className="w-24 sm:w-32 accent-[#d4af37] cursor-pointer disabled:opacity-40"
+                className="w-24 sm:w-28 accent-[#d4af37] cursor-pointer"
                 aria-label="Ajustar tamaño de texto bíblico"
               />
               <button
                 type="button"
-                disabled={autoFitEnabled}
                 onClick={() => handleFontSizeChange(bibleFontSize + 4)}
-                className="w-7 h-7 inline-flex items-center justify-center font-bold text-sm text-[#f5f6f8] bg-[#191c24] hover:border-[#d4af37] border border-[rgba(245,246,248,0.08)] rounded-[2px] cursor-pointer disabled:opacity-40"
-                title="Aumentar tamaño"
+                className="w-7 h-7 inline-flex items-center justify-center font-bold text-sm text-[#f5f6f8] bg-[#191c24] hover:border-[#d4af37] border border-[rgba(245,246,248,0.08)] rounded-[2px] cursor-pointer"
+                title="Aumentar tamaño (desactiva Auto-Fit)"
               >
                 +
               </button>
-              <span className="font-[family-name:var(--font-mono)] text-xs font-semibold text-[#d4af37] tabular-nums min-w-[38px]">
+              <span className="font-[family-name:var(--font-mono)] text-xs font-semibold text-[#d4af37] tabular-nums min-w-[40px] text-center">
                 {autoFitEnabled ? 'Auto' : `${bibleFontSize}px`}
               </span>
               <button
                 type="button"
-                onClick={() => handleFontSizeChange(44)}
+                onClick={handleResetBibleSize}
                 className="px-2 py-1.5 font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.1em] text-[#828795] hover:text-[#f5f6f8] bg-[#191c24] border border-[rgba(245,246,248,0.08)] rounded-[2px] cursor-pointer"
-                title="Restablecer a 44px"
+                title="Restablecer a Auto-Fit (54px base)"
               >
                 <RotateCcw className="w-3 h-3" />
               </button>
             </div>
 
             {/* Auto-Fit Toggle */}
-            <label className="inline-flex items-center gap-2 font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-[0.08em] text-[#f5f6f8] bg-[#191c24] px-3 py-1.5 border border-[rgba(245,246,248,0.08)] rounded-[2px] cursor-pointer select-none">
+            <label className="inline-flex items-center gap-2 font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-[0.08em] text-[#f5f6f8] bg-[#191c24] px-2.5 py-1.5 border border-[rgba(245,246,248,0.08)] rounded-[2px] cursor-pointer select-none">
               <input
                 type="checkbox"
                 checked={autoFitEnabled}
                 onChange={(e) => handleToggleAutoFit(e.target.checked)}
                 className="accent-[#d4af37] cursor-pointer"
               />
-              <span>Auto-Fit Inteligente</span>
+              <span>Auto-Fit</span>
             </label>
+
+            {/* Tipografía de Biblia (persistida en feviva_bible_font) */}
+            <div className="inline-flex items-center gap-1 bg-[#0A192F]/80 border border-[#D4AF37]/30 rounded-[2px] p-0.5">
+              <ProjectionFontSelect
+                value={bibleFontFamily}
+                onChange={handleFontFamilyChange}
+                customFonts={customFonts}
+                preferredCategory="biblia"
+                ariaLabel="Tipografía de proyección bíblica"
+                className="px-2 py-1 text-xs text-[#f5f6f8] bg-[#0A192F] rounded-[2px] cursor-pointer focus:outline-none max-w-[168px]"
+              />
+              {bibleFontFamily !== DEFAULT_BIBLE_FONT && (
+                <button
+                  type="button"
+                  onClick={handleResetBibleFont}
+                  title="Restablecer tipografía de Biblia por defecto (Lora)"
+                  className="p-1.5 text-[#828795] hover:text-[#D4AF37] cursor-pointer"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                </button>
+              )}
+              {onApplyGlobalFont && (
+                <button
+                  type="button"
+                  onClick={() => onApplyGlobalFont(bibleFontFamily)}
+                  title="Aplicar esta tipografía como Look global por defecto"
+                  className="px-2 py-1 font-[family-name:var(--font-mono)] text-[9.5px] uppercase tracking-[0.08em] text-[#D4AF37] hover:bg-[#D4AF37]/15 rounded-[2px] cursor-pointer whitespace-nowrap"
+                >
+                  Global
+                </button>
+              )}
+            </div>
 
             {/* Parallel Bible Toggle / Import */}
             {secondBible ? (
-              <label className="inline-flex items-center gap-2 font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-[0.08em] text-[#38bdf8] bg-[#191c24] px-3 py-1.5 border border-sky-500/40 rounded-[2px] cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={parallelBibleEnabled}
-                  onChange={(e) => handleToggleParallel(e.target.checked)}
-                  className="accent-sky-400 cursor-pointer"
-                />
-                <span>Paralela ({secondBible.abbreviation || secondBible.version})</span>
-              </label>
+              <div className="inline-flex items-center gap-1 bg-[#191c24] border border-sky-500/40 rounded-[2px] pr-1">
+                <label className="inline-flex items-center gap-2 font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-[0.08em] text-[#38bdf8] px-2.5 py-1.5 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={parallelBibleEnabled}
+                    onChange={(e) => handleToggleParallel(e.target.checked)}
+                    className="accent-sky-400 cursor-pointer"
+                  />
+                  <span>Paralela ({secondBible.abbreviation || secondBible.version})</span>
+                </label>
+                {onClearSecondBible && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setParallelBibleEnabled(false);
+                      localStorage.setItem('tfv_parallel_bible_enabled', 'false');
+                      onClearSecondBible();
+                      syncLiveVerseIfActive({ parallel: false });
+                    }}
+                    title="Quitar segunda versión bíblica"
+                    className="p-1 text-slate-400 hover:text-red-300 cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
             ) : (
               <button
                 type="button"
                 onClick={() => secondBibleInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-[0.1em] text-[#f5f6f8] bg-[#191c24] hover:border-sky-500/60 hover:text-sky-400 border border-[rgba(245,246,248,0.08)] rounded-[2px] cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-[0.1em] text-[#f5f6f8] bg-[#191c24] hover:border-sky-500/60 hover:text-sky-400 border border-[rgba(245,246,248,0.08)] rounded-[2px] cursor-pointer"
                 title="Importar segunda versión bíblica para modo paralelo"
               >
                 <Upload className="w-3.5 h-3.5 text-sky-400" />
-                <span>+ 2ª Versión Paralela</span>
+                <span>+ 2ª Versión</span>
               </button>
             )}
             <input
@@ -1105,16 +1256,28 @@ function BibleViewContent({
                     await onImportSecondBible?.(dataset);
                     setParallelBibleEnabled(true);
                     localStorage.setItem('tfv_parallel_bible_enabled', 'true');
+                    setStatusMessage({
+                      type: 'success',
+                      text: `2ª versión cargada: ${dataset.name} (${dataset.books.length} libros).`,
+                    });
+                  } else {
+                    setStatusMessage({
+                      type: 'error',
+                      text: 'El JSON no tiene un formato bíblico compatible.',
+                    });
                   }
                 } catch {
-                  // error
+                  setStatusMessage({
+                    type: 'error',
+                    text: 'No se pudo leer el archivo JSON de la segunda versión.',
+                  });
                 }
               }}
               className="hidden"
             />
           </div>
           <span className="font-[family-name:var(--font-mono)] text-[10px] text-[#828795]">
-            Sincronizado en tiempo real
+            {autoFitEnabled ? 'Auto-Fit a pantalla completa' : `Manual · ${bibleFontSize}px`}
           </span>
         </div>
 
@@ -1274,14 +1437,64 @@ function BibleViewContent({
                       <span className="font-[family-name:var(--font-display)] text-xl lg:text-[22px] font-extrabold tracking-[0.08em] text-[#d4af37] tabular-nums">
                         {selectedBook.name} {activeChapter.chapter}:{activeVerse.verse}
                       </span>
-                      <span className="font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-[0.16em] px-2.5 py-1 border border-[#d4af37] text-[#d4af37]">
-                        {bible.abbreviation || bible.version}
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="text-[11px] px-2.5 py-0.5 bg-[#0A192F]/85 border border-[#D4AF37]/35 text-[#e6e8ed] rounded-[2px]"
+                          style={{
+                            fontFamily: bibleFontMeta.cssFamily,
+                            fontWeight: Math.min(700, bibleFontMeta.recommendedWeight),
+                          }}
+                          title="Vista previa en vivo de la tipografía activa de Biblia"
+                        >
+                          {bibleFontMeta.label}
+                        </span>
+                        <span className="font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-[0.16em] px-2.5 py-1 border border-[#d4af37] text-[#d4af37]">
+                          {bible.abbreviation || bible.version}
+                        </span>
+                      </div>
                     </div>
 
-                    <p className="font-[family-name:var(--font-body)] text-2xl lg:text-[31px] italic text-[#f5f6f8] leading-[1.45] mb-6">
+                    <p
+                      className="text-[#f5f6f8] mb-4 break-words"
+                      style={{
+                        fontFamily: bibleFontMeta.cssFamily,
+                        fontWeight: bibleFontMeta.recommendedWeight,
+                        lineHeight: bibleFontMeta.lineHeight,
+                        letterSpacing: bibleFontMeta.letterSpacing,
+                        fontSize: autoFitEnabled
+                          ? 'clamp(22px, 2.4vw, 32px)'
+                          : `${Math.min(40, Math.max(18, Math.round(bibleFontSize * 0.56)))}px`,
+                      }}
+                    >
                       “{activeVerse.text}”
                     </p>
+
+                    {(() => {
+                      const pData = getParallelVerseText(
+                        selectedBook.abbrev,
+                        selectedBook.name,
+                        activeChapter.chapter,
+                        activeVerse.verse
+                      );
+                      if (!pData.text) return null;
+                      return (
+                        <div className="mb-5 pt-4 border-t border-sky-500/25">
+                          <span className="inline-block font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.14em] text-sky-400 mb-1.5">
+                            {pData.subtitle || '2ª Versión'}
+                          </span>
+                          <p
+                            className="text-lg lg:text-xl text-slate-200 break-words"
+                            style={{
+                              fontFamily: bibleFontMeta.cssFamily,
+                              fontWeight: bibleFontMeta.recommendedWeight,
+                              lineHeight: bibleFontMeta.lineHeight,
+                            }}
+                          >
+                            “{pData.text}”
+                          </p>
+                        </div>
+                      );
+                    })()}
 
                     <div className="flex flex-wrap items-center justify-between gap-3 pt-5 border-t border-[rgba(245,246,248,0.08)]">
                       <div className="flex flex-wrap items-center gap-2">

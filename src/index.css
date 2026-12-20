@@ -81,7 +81,7 @@ body,
 /* GPU-composited marquee ticker animation for projection notices */
 @keyframes tfv-marquee {
   0% {
-    transform: translate3d(100%, 0, 0);
+    transform: translate3d(0, 0, 0);
   }
   100% {
     transform: translate3d(-100%, 0, 0);
@@ -99,8 +99,25 @@ body,
 .animate-tfv-marquee-inline {
   display: inline-block;
   white-space: nowrap;
+  padding-left: 100%;
   animation: tfv-marquee var(--tfv-marquee-duration, 24s) linear infinite;
   will-change: transform;
+}
+
+@keyframes tfv-countdown-alert {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.72;
+    transform: scale(1.03);
+  }
+}
+
+.animate-tfv-countdown-alert {
+  animation: tfv-countdown-alert 1s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -111,12 +128,56 @@ body,
     transform: none;
     white-space: normal;
   }
+  .animate-tfv-countdown-alert {
+    animation: none;
+  }
 }
 
-/* Subtle transition for slide text on projection output */
+/* High-contrast projection text shadow for sanctuary readability */
 .tfv-slide-text {
   text-wrap: balance;
-  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.65), 0 1px 4px rgba(0, 0, 0, 0.8);
+  text-shadow:
+    0 3px 22px rgba(0, 0, 0, 0.84),
+    0 2px 8px rgba(0, 0, 0, 0.92),
+    0 0 2px rgba(0, 0, 0, 0.96);
+}
+
+/* Serif editorial/bíblica: contorno sutil + halo profundo para proteger trazos finos */
+.tfv-slide-text-biblia {
+  text-shadow:
+    0 1px 2px rgba(5, 10, 20, 0.98),
+    0 3px 14px rgba(5, 10, 20, 0.92),
+    0 6px 28px rgba(0, 0, 0, 0.85),
+    0 0 1px rgba(10, 25, 47, 0.95);
+  -webkit-text-stroke: 0.012em rgba(7, 15, 29, 0.45);
+  paint-order: stroke fill;
+}
+
+/* Sans-serif para canciones y avisos: nitidez limpia en pantalla grande */
+.tfv-slide-text-cancion {
+  text-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.92),
+    0 4px 20px rgba(0, 0, 0, 0.82),
+    0 0 2px rgba(0, 0, 0, 0.96);
+  -webkit-text-stroke: 0.008em rgba(0, 0, 0, 0.35);
+  paint-order: stroke fill;
+}
+
+/* Condensadas y titulares de alto impacto: contorno definido para máxima pegada */
+.tfv-slide-text-titulo {
+  text-shadow:
+    0 2px 4px rgba(0, 0, 0, 0.96),
+    0 5px 22px rgba(0, 0, 0, 0.88),
+    0 0 3px rgba(0, 0, 0, 0.98);
+  -webkit-text-stroke: 0.015em rgba(6, 12, 24, 0.55);
+  paint-order: stroke fill;
+}
+
+/* Monoespaciada: separación limpia para referencias y avisos técnicos */
+.tfv-slide-text-mono {
+  text-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.94),
+    0 4px 16px rgba(0, 0, 0, 0.86);
 }
 
 @keyframes tfv-fade-in {

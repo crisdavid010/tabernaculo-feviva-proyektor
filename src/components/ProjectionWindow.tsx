@@ -1,6 +1,13 @@
 import { Maximize2, Minimize2, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DEFAULT_SETTINGS, PRESET_BACKGROUNDS } from '../data/presets';
+import {
+  CUSTOM_FONTS_STORAGE_KEY,
+  hydrateAllCustomFonts,
+  isCustomFontRegistered,
+  loadCustomFontRecords,
+  registerCustomFontFace,
+} from '../services/customFonts';
 import { getMediaDataUrl, getMediaObjectUrl } from '../services/mediaStore';
 import {
   hydrateLiveState,
@@ -9,7 +16,12 @@ import {
   loadLiveStateFromStorage,
   SYNC_CHANNEL_NAME,
 } from '../services/syncChannel';
-import type { LiveProjectionState, SlideBackground, SlideItem } from '../types';
+import type {
+  CustomFontRecord,
+  LiveProjectionState,
+  SlideBackground,
+  SlideItem,
+} from '../types';
 import { getEffectiveRemainingSeconds } from '../utils/format';
 import { ProjectionSurface } from './ProjectionSurface';
 
@@ -77,8 +89,9 @@ function buildEffectiveSlide(state: LiveProjectionState): SlideItem | null {
     label: state.reference || state.title || 'En vivo',
     text: state.text || state.title,
     subtitle: state.subtitle || state.reference || undefined,
-    fontFamily: state.settings?.defaultFontFamily ?? 'sans',
-    fontSize: state.settings?.defaultFontSize ?? 46,
+    fontFamily: state.fontFamily ?? state.settings?.defaultFontFamily ?? 'sans',
+    fontWeight: state.fontWeight,
+    fontSize: state.settings?.defaultFontSize ?? 54,
     align: 'center',
   };
 }
@@ -98,6 +111,10 @@ export function ProjectionWindow({
   const [liveState, setLiveState] = useState<LiveProjectionState | null>(
     () => directPayload ?? loadLiveStateFromStorage()
   );
+  const [customFonts, setCustomFonts] = useState<CustomFontRecord[]>(() =>
+    loadCustomFontRecords()
+  );
+  const [fontsVersion, setFontsVersion] = useState(0);
   const [mediaCache, setMediaCache] = useState<Record<string, string>>({});
   const mediaCacheRef = useRef<Record<string, string>>({});
   const createdBlobUrlsRef = useRef<string[]>([]);
@@ -109,6 +126,57 @@ export function ProjectionWindow({
   const containerRef = useRef<HTMLDivElement>(null);
   const lastJsonRef = useRef<string>(liveState ? JSON.stringify(liveState) : '');
   const lastTimestampRef = useRef<number>(liveState?.timestamp ?? 0);
+
+  // Hidratar fuentes locales de cabina (.ttf/.otf/.woff2) al montar la ventana de proyección
+  useEffect(() => {
+    let active = true;
+    void hydrateAllCustomFonts().then((records) => {
+      if (!active) return;
+      setCustomFonts(records);
+      setFontsVersion((v) => v + 1);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const ensureCustomFontLoaded = useCallback(
+    (fontRecord: CustomFontRecord | null | undefined) => {
+      if (!fontRecord) return;
+      setCustomFonts((prev) =>
+        prev.some((f) => f.id === fontRecord.id) ? prev : [...prev, fontRecord]
+      );
+      if (isCustomFontRegistered(fontRecord.id)) return;
+
+      void registerCustomFontFace(fontRecord).then((ok) => {
+        if (ok) {
+          setFontsVersion((v) => v + 1);
+          return;
+        }
+        // Si IndexedDB está particionado entre ventanas, pedir el buffer a la consola
+        if (!inlineMode) {
+          const req = {
+            type: 'REQUEST_FONT',
+            fontRecord,
+            timestamp: Date.now(),
+          };
+          try {
+            channelRef.current?.postMessage(req);
+          } catch {
+            // Ignorar
+          }
+          try {
+            if (window.opener && !window.opener.closed) {
+              window.opener.postMessage(req, window.location.origin);
+            }
+          } catch {
+            // Ignorar
+          }
+        }
+      });
+    },
+    [inlineMode]
+  );
 
   const cacheMediaUrl = useCallback((mediaId: string, url: string) => {
     if (!mediaId || !url) return;
@@ -168,7 +236,7 @@ export function ProjectionWindow({
     (incoming: LiveProjectionState | null, source: 'channel' | 'storage' | 'direct' = 'channel') => {
       if (!incoming) return;
       const incomingTs = incoming.timestamp ?? 0;
-      if (source === 'storage' && incomingTs > 0 && incomingTs <= lastTimestampRef.current) {
+      if (source === 'storage' && incomingTs > 0 && incomingTs < lastTimestampRef.current) {
         return;
       }
 
@@ -182,10 +250,10 @@ export function ProjectionWindow({
         setLiveState(hydrated);
         ensureMediaForBackground(hydrated.background);
         ensureMediaForBackground(hydrated.logoBackground);
-        console.log('[Proyector]', hydrated);
+        ensureCustomFontLoaded(hydrated.customFont);
       }
     },
-    [ensureMediaForBackground]
+    [ensureMediaForBackground, ensureCustomFontLoaded]
   );
 
   // Limpiar cualquier ObjectURL creado localmente dentro del popup al cerrar
@@ -281,6 +349,20 @@ export function ProjectionWindow({
       }
     };
 
+    const handleFontPayload = (msg: {
+      fontRecord?: CustomFontRecord;
+      buffer?: ArrayBuffer;
+    }) => {
+      if (!msg.fontRecord || !(msg.buffer instanceof ArrayBuffer)) return;
+      const rec = msg.fontRecord;
+      setCustomFonts((prev) =>
+        prev.some((f) => f.id === rec.id) ? prev : [...prev, rec]
+      );
+      void registerCustomFontFace(rec, msg.buffer).then((ok) => {
+        if (ok) setFontsVersion((v) => v + 1);
+      });
+    };
+
     const handleBroadcast = (event: MessageEvent<unknown>) => {
       const data = event.data;
       if (!data || typeof data !== 'object') return;
@@ -293,6 +375,7 @@ export function ProjectionWindow({
         payload?: unknown;
         mediaId?: string;
         mediaType?: string;
+        fontRecord?: CustomFontRecord;
         dataUrl?: string;
         buffer?: ArrayBuffer;
         mimeType?: string;
@@ -301,6 +384,8 @@ export function ProjectionWindow({
         applyIncomingState(wrapped.payload);
       } else if (wrapped.type === 'MEDIA_DATA') {
         handleMediaPayload(wrapped);
+      } else if (wrapped.type === 'FONT_DATA') {
+        handleFontPayload(wrapped);
       } else if (wrapped.type === 'PING' && channel) {
         try {
           channel.postMessage({ type: 'PONG', timestamp: Date.now() });
@@ -323,6 +408,7 @@ export function ProjectionWindow({
         payload?: unknown;
         mediaId?: string;
         mediaType?: string;
+        fontRecord?: CustomFontRecord;
         dataUrl?: string;
         buffer?: ArrayBuffer;
         mimeType?: string;
@@ -331,10 +417,19 @@ export function ProjectionWindow({
         applyIncomingState(wrapped.payload);
       } else if (wrapped.type === 'MEDIA_DATA') {
         handleMediaPayload(wrapped);
+      } else if (wrapped.type === 'FONT_DATA') {
+        handleFontPayload(wrapped);
       }
     };
 
     const handleStorage = (event: StorageEvent) => {
+      if (event.key === CUSTOM_FONTS_STORAGE_KEY) {
+        void hydrateAllCustomFonts().then((records) => {
+          setCustomFonts(records);
+          setFontsVersion((v) => v + 1);
+        });
+        return;
+      }
       if (event.key === LIVE_STATE_STORAGE_KEY && event.newValue) {
         try {
           const parsed: unknown = JSON.parse(event.newValue);
@@ -399,12 +494,19 @@ export function ProjectionWindow({
     };
   }, [inlineMode, applyIncomingState, cacheMediaUrl]);
 
-  // Asegurar carga del medio si el estado inicial ya traía un mediaId guardado
+  // Asegurar carga del medio o fuente local si el estado inicial ya traía referencias guardadas
   useEffect(() => {
     if (!liveState) return;
     ensureMediaForBackground(liveState.background);
     ensureMediaForBackground(liveState.logoBackground);
-  }, [liveState?.background?.mediaId, liveState?.logoBackground?.mediaId, ensureMediaForBackground]);
+    ensureCustomFontLoaded(liveState.customFont);
+  }, [
+    liveState?.background?.mediaId,
+    liveState?.logoBackground?.mediaId,
+    liveState?.customFont?.id,
+    ensureMediaForBackground,
+    ensureCustomFontLoaded,
+  ]);
 
   // Actualizar liveState directo si cambia en modo inline
   useEffect(() => {
@@ -514,6 +616,7 @@ export function ProjectionWindow({
           slide={effectiveSlide}
           background={effectiveBackground}
           mode={activeState.displayMode}
+          outputStyle={activeState.outputStyle ?? 'standard'}
           logoBackground={effectiveLogoBackground}
           settings={activeState.settings ?? DEFAULT_SETTINGS}
           ticker={effectiveTicker}
@@ -524,6 +627,11 @@ export function ProjectionWindow({
           allMuted={Boolean(activeState.allMuted)}
           transitionEnabled={activeState.transitionEnabled}
           transitionDurationMs={activeState.transitionDurationMs}
+          fontFamily={activeState.fontFamily}
+          fontWeight={activeState.fontWeight}
+          customFont={activeState.customFont ?? null}
+          customFonts={customFonts}
+          fontsVersion={fontsVersion}
           fillViewport
         />
       ) : (

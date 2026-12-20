@@ -1,8 +1,26 @@
+# Dependencias y artefactos generados
 node_modules/
 build/
 dist/
 coverage/
+
+# Salida temporal de empaquetado / instalador Windows
+Output/
+installer/output/
+runtime/
+*.exe
+
+# Sistema y logs
 .DS_Store
+Thumbs.db
 *.log
+npm-debug.log*
+
+# Variables de entorno locales (mantener .env.example)
 .env*
 !.env.example
+
+# Nota: src/, public/, index.html, vite.config.ts, tsconfig.json, package.json,
+# package-lock.json, scripts/, .github/, server-prod.mjs, Iniciar_Proyektor.bat,
+# Proyektor_FeViva.iss y JSON de datos (rv1960.json, cancioneros_fe_viva.json)
+# se conservan versionados en Git.

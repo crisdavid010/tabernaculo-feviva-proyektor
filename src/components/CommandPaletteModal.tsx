@@ -1,5 +1,14 @@
 import { BookOpen, ListPlus, Music, Play, Search, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  BIBLE_FONT_STORAGE_KEY,
+  DEFAULT_BIBLE_FONT,
+  DEFAULT_SONG_FONT,
+  SONG_FONT_STORAGE_KEY,
+  getProjectionFontMeta,
+  loadSavedModuleFont,
+} from '../config/projectionFonts';
+import { loadCustomFontRecords } from '../services/customFonts';
 import type { BibleDataset, RundownItem, SlideItem, SongbookDataset } from '../types';
 import { normalizeText, parseBibleReference } from '../utils/bibleSearch';
 import { generateId } from '../utils/format';
@@ -48,6 +57,22 @@ export function CommandPaletteModal({
 
   // Resultados de búsqueda unificados (Biblia + Cancioneros)
   const results = useMemo<SearchResultItem[]>(() => {
+    const customFonts = loadCustomFontRecords();
+    const bibleFont = loadSavedModuleFont(
+      BIBLE_FONT_STORAGE_KEY,
+      'tfv_bible_font_family',
+      DEFAULT_BIBLE_FONT,
+      customFonts
+    );
+    const bibleWeight = getProjectionFontMeta(bibleFont, customFonts).recommendedWeight;
+    const songFont = loadSavedModuleFont(
+      SONG_FONT_STORAGE_KEY,
+      'tfv_song_font_family',
+      DEFAULT_SONG_FONT,
+      customFonts
+    );
+    const songWeight = getProjectionFontMeta(songFont, customFonts).recommendedWeight;
+
     const trimmed = query.trim();
     if (!trimmed) {
       // Sugerencias iniciales si no hay texto
@@ -68,8 +93,10 @@ export function CommandPaletteModal({
               label: title,
               text: v0.text,
               subtitle: `${title} · ${bible.abbreviation || bible.version}`,
-              fontFamily: 'display',
-              fontSize: 44,
+              fontFamily: bibleFont,
+              fontWeight: bibleWeight,
+              fontSize: 54,
+              autoFit: true,
               align: 'center',
             },
           });
@@ -88,8 +115,10 @@ export function CommandPaletteModal({
             label: `${s0.numero}. ${s0.titulo}`,
             text: s0.estrofas[0] ?? '',
             subtitle: s0.autor || songbooks.cancioneros[0].nombre,
-            fontFamily: 'display',
-            fontSize: 44,
+            fontFamily: songFont,
+            fontWeight: songWeight,
+            fontSize: 54,
+            autoFit: true,
             align: 'center',
           },
         });
@@ -132,8 +161,10 @@ export function CommandPaletteModal({
                 label: title,
                 text: v.text,
                 subtitle: `${title} · ${bible.abbreviation || bible.version}`,
-                fontFamily: 'display',
-                fontSize: 44,
+                fontFamily: bibleFont,
+                fontWeight: bibleWeight,
+                fontSize: 54,
+                autoFit: true,
                 align: 'center',
                 parallelText,
                 parallelSubtitle: secondBible ? secondBible.abbreviation || secondBible.version : undefined,
@@ -164,8 +195,10 @@ export function CommandPaletteModal({
                   label: title,
                   text: v.text,
                   subtitle: `${title} · ${bible.abbreviation || bible.version}`,
-                  fontFamily: 'display',
-                  fontSize: 44,
+                  fontFamily: bibleFont,
+                  fontWeight: bibleWeight,
+                  fontSize: 54,
+                  autoFit: true,
                   align: 'center',
                 },
               });
@@ -199,8 +232,10 @@ export function CommandPaletteModal({
                 label: title,
                 text: s.estrofas[0] ?? '',
                 subtitle: s.autor || cb.nombre,
-                fontFamily: 'display',
-                fontSize: 44,
+                fontFamily: songFont,
+                fontWeight: songWeight,
+                fontSize: 54,
+                autoFit: true,
                 align: 'center',
               },
             });

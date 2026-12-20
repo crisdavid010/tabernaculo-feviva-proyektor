@@ -173,8 +173,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   subtitle: 'ProPresenter Web',
   logoUrl: DEFAULT_EAGLE_LOGO_URL,
   isCustomLogo: false,
-  defaultFontSize: 46,
+  defaultFontSize: 54,
   defaultFontFamily: 'sans',
+  autoFitEnabled: true,
   fadeEnabled: true,
   fadeDurationMs: 320,
 };

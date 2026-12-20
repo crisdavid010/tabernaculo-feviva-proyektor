@@ -1,15 +1,32 @@
-import { ArrowDown, ArrowUp, BookOpen, GripVertical, Megaphone, Music, Play, Plus, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  BookOpen,
+  Copy,
+  Download,
+  GripVertical,
+  Megaphone,
+  Music,
+  Play,
+  Plus,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import { useRef, useState } from 'react';
 import type { RundownItem, RundownItemType } from '../types';
 
 interface RundownPanelProps {
   items: RundownItem[];
   activeLivePresentationId: string | null;
+  liveSafeLock?: boolean;
   onLaunchItem: (item: RundownItem) => void;
   onMoveItem: (fromIndex: number, toIndex: number) => void;
+  onDuplicateItem?: (id: string) => void;
   onRemoveItem: (id: string) => void;
   onAddAnnouncement: (title: string, text: string, goLiveNow: boolean) => void;
   onClearRundown: () => void;
+  onExportRundown?: () => void;
+  onImportRundown?: (file: File) => void;
   onGoToBible: () => void;
   onGoToSongbooks?: () => void;
 }
@@ -25,11 +42,15 @@ const TYPE_LABELS: Record<RundownItemType, string> = {
 export function RundownPanel({
   items,
   activeLivePresentationId,
+  liveSafeLock = false,
   onLaunchItem,
   onMoveItem,
+  onDuplicateItem,
   onRemoveItem,
   onAddAnnouncement,
   onClearRundown,
+  onExportRundown,
+  onImportRundown,
   onGoToBible,
   onGoToSongbooks,
 }: RundownPanelProps) {
@@ -39,6 +60,7 @@ export function RundownPanel({
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dropTargetIndex, setDropTargetIndex] = useState<number | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
+  const importInputRef = useRef<HTMLInputElement>(null);
 
   const handleSubmitAnnouncement = (goLiveNow: boolean) => {
     const cleanText = noticeText.trim();
@@ -92,6 +114,48 @@ export function RundownPanel({
             </button>
           )}
         </div>
+
+        {/* Exportar / Importar Orden de Servicio (JSON) */}
+        {(onExportRundown || onImportRundown) && (
+          <div className="grid grid-cols-2 gap-1.5">
+            {onExportRundown && (
+              <button
+                type="button"
+                disabled={items.length === 0}
+                onClick={onExportRundown}
+                className="inline-flex items-center justify-center gap-1.5 py-1.5 px-2 text-[11px] font-medium text-[#c8ccd6] hover:text-[#d4af37] bg-[#0c0d11] border border-[rgba(245,246,248,0.08)] rounded-[2px] cursor-pointer disabled:opacity-40"
+                title="Exportar orden del servicio en archivo JSON"
+              >
+                <Download className="w-3 h-3 text-[#d4af37]" />
+                <span>Exportar JSON</span>
+              </button>
+            )}
+            {onImportRundown && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => importInputRef.current?.click()}
+                  className="inline-flex items-center justify-center gap-1.5 py-1.5 px-2 text-[11px] font-medium text-[#c8ccd6] hover:text-[#d4af37] bg-[#0c0d11] border border-[rgba(245,246,248,0.08)] rounded-[2px] cursor-pointer"
+                  title="Importar orden del servicio desde archivo JSON"
+                >
+                  <Upload className="w-3 h-3 text-[#d4af37]" />
+                  <span>Importar JSON</span>
+                </button>
+                <input
+                  ref={importInputRef}
+                  type="file"
+                  accept="application/json,.json"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) onImportRundown(file);
+                    e.target.value = '';
+                  }}
+                  className="hidden"
+                />
+              </>
+            )}
+          </div>
+        )}
 
         {showAddForm && (
           <div className="p-3 bg-[#090a0d] border border-[#d4af37]/35 rounded-[2px] space-y-2">
@@ -230,7 +294,7 @@ export function RundownPanel({
                   </button>
                 </div>
 
-                {/* Controles de orden y eliminar */}
+                {/* Controles de orden, duplicar y eliminar */}
                 <div className="mt-1.5 pl-5 flex items-center justify-end gap-1 opacity-75 group-hover:opacity-100 transition-opacity">
                   <button
                     type="button"
@@ -252,12 +316,24 @@ export function RundownPanel({
                   >
                     <ArrowDown className="w-3 h-3" />
                   </button>
+                  {onDuplicateItem && (
+                    <button
+                      type="button"
+                      onClick={() => onDuplicateItem(item.id)}
+                      title="Duplicar en la cola"
+                      aria-label="Duplicar en la cola"
+                      className="p-1 text-[#828795] hover:text-[#d4af37] cursor-pointer"
+                    >
+                      <Copy className="w-3 h-3" />
+                    </button>
+                  )}
                   <button
                     type="button"
+                    disabled={liveSafeLock}
                     onClick={() => onRemoveItem(item.id)}
-                    title="Quitar de la cola"
+                    title={liveSafeLock ? 'Bloqueado por Seguro en Vivo' : 'Quitar de la cola'}
                     aria-label="Quitar de la cola"
-                    className="p-1 text-[#828795] hover:text-red-400 cursor-pointer"
+                    className="p-1 text-[#828795] hover:text-red-400 disabled:opacity-25 disabled:cursor-not-allowed cursor-pointer"
                   >
                     <Trash2 className="w-3 h-3" />
                   </button>
@@ -274,7 +350,9 @@ export function RundownPanel({
           {items.length} {items.length === 1 ? 'ítem en cola' : 'ítems en cola'}
         </span>
         {items.length > 0 &&
-          (!confirmClear ? (
+          (liveSafeLock ? (
+            <span className="text-[10px] text-amber-300/80">Bloqueado</span>
+          ) : !confirmClear ? (
             <button
               type="button"
               onClick={() => setConfirmClear(true)}

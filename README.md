@@ -1,148 +1,127 @@
-<div align="center">
+# Proyektor_FeViva v4.0.2
 
-# 🦅 Proyektor_FeViva
-### Sistema Integral de Proyección Audiovisual y Litúrgica — **Tabernáculo Fe Viva**
+**Consola profesional de proyección litúrgica en vivo para Tabernáculo Fe Viva** (estilo ProPresenter Web), construida con **React 19**, **TypeScript**, **Tailwind CSS v4** y **Vite**.
 
-[![Estado](https://img.shields.io/badge/Estado-En%20Producci%C3%B3n-D4AF37?style=for-the-badge&logo=checkmarx&logoColor=0A192F)](https://github.com/)
-[![Biblia RV1960](https://img.shields.io/badge/Biblia_RV1960-66_Libros_%7C_31,104_Vers%C3%ADculos-112240?style=for-the-badge&logo=bookstack&logoColor=F3D06B)](https://github.com/)
-[![Cancioneros](https://img.shields.io/badge/Cancioneros-7_Libros_%7C_2,578_Canciones-0A192F?style=for-the-badge&logo=musicbrainz&logoColor=D4AF37)](https://github.com/)
-[![Sincronización](https://img.shields.io/badge/Proyecci%C3%B3n-BroadcastChannel_%2B_IndexedDB-1E3A8A?style=for-the-badge&logo=castorama&logoColor=FFFFFF)](https://github.com/)
-
-*Aplicación web moderna de proyección en vivo inspirada en flujos profesionales tipo ProPresenter, diseñada bajo la identidad visual institucional **Azul Marino (`#0A192F`)** y **Dorado (`#D4AF37`)**.*
+Repositorio oficial: [https://github.com/crisdavid010/tabernaculo-feviva-proyektor](https://github.com/crisdavid010/tabernaculo-feviva-proyektor)
 
 ---
 
-[✨ Características](#-características-principales) • [📂 Arquitectura](#-estructura-del-proyecto) • [🚀 Guía de Uso](#-guía-de-uso-en-vivo) • [⌨️ Atajos](#-atajos-de-teclado) • [🛡️ Respaldos](#️-flujo-de-respaldos-y-datos)
+## Novedades destacadas en v4.0.2
 
-</div>
-
----
-
-## 🎯 Descripción General
-
-**Proyektor_FeViva** nace para cubrir las necesidades reales de proyección en los servicios de **Tabernáculo Fe Viva**, eliminando fricciones durante la alabanza y la predicación. Permite proyectar versículos bíblicos y estrofas de canciones **al instante y sin necesidad de crear presentaciones previas**, sincronizando en tiempo real una consola de control con una ventana externa limpia dirigida al proyector o pantalla principal.
-
----
-
-## ✨ Características Principales
-
-### 📖 Módulo Bíblico Completo (`rv1960.json`)
-* **Base de datos íntegra:** Reina Valera 1960 con los **66 libros** y **31,104 versículos** listos para consulta inmediata.
-* **Proyección directa al vuelo:** Proyecta cualquier versículo directamente desde el buscador sin armar diapositivas aparte; si el predicador sigue leyendo más allá del pasaje anunciado, basta con avanzar con las flechas o botones (`Anterior` / `Siguiente`), cruzando incluso entre capítulos automáticamente.
-* **Búsqueda híbrida:** Localización por **Libro / Capítulo / Versículo**, referencia rápida (ej. `Juan 3:16`, `Salmos 23:1`) o palabras clave.
-
-### 🎵 Gestión de Cancioneros (`cancioneros_fe_viva.json`)
-* **Catálogo unificado:** **2,578 canciones** organizadas en **7 cancioneros** principales:
-  1. *Canciones* (807)
-  2. *Corario IPUC Castilla* (540)
-  3. *Himnario de Suprema Alabanza a Jesús* (535)
-  4. *Himnario Lluvias de Bendición* (282)
-  5. *Manantial de Inspiración* (269)
-  6. *Infantiles* (111)
-  7. *Mi Cancionero* (34)
-* **Proyección estrofa a estrofa:** Control instantáneo sobre cada estrofa (`0..N`) para acompañar repeticiones espontáneas en la adoración.
-* **Importación y edición manual:** Posibilidad de completar letras manualmente en formato JSON y reimportar el archivo directamente desde la interfaz sin perder la cola de servicio.
-
-### 🖥️ Sincronización en Vivo y Pantalla Externa
-* **Doble canal de sincronización:** Comunicación instantánea sin parpadeos entre la consola de operador y la ventana externa del proyector mediante **`BroadcastChannel`** + respaldo en **`localStorage` / `IndexedDB`**.
-* **Modos de pantalla limpia:**
-  * 🟢 **Mostrar Texto (`N`):** Proyección normal con tipografía de alto contraste.
-  * 🖼️ **Solo Fondo (`C`):** Oculta el texto manteniendo la imagen o escena visual activa.
-  * ⬛ **Pantalla Negra (`B`):** Corte limpio a negro.
-  * 🛡️ **Logo Institucional (`L`):** Muestra el emblema de *Tabernáculo Fe Viva*.
-* **Cola de Servicio (*Rundown*) y Avisos:** Organización secuencial de pasajes, canciones, multimedia, temporizador en vivo y cintillo (*ticker*) de avisos en movimiento.
-
-### 🎨 Multimedia y Galería Temática
-* **Soporte multiformato:** Proyección de **Fotos/Imágenes** (`.jpg`, `.png`, `.webp`), **Videos** (`.mp4`, `.webm` con play/pausa, loop y control de volumen), **Audios** (`.mp3`, `.wav` en paralelo sin cortar diapositivas) y **Documentos PDF** (navegación página por página).
-* **Fondos artísticos y bíblicos:** Colección visual en tonos azul marino y dorado con escenas bíblicas, vitrales, cruz iluminada y fauna simbólica (águilas, león y paloma) optimizados con control de oscurecimiento (`0%–80%`) para garantizar lectura nítida.
+- **Biblia RV1960 con control directo de tamaño y Auto-Fit real**:
+  - Controles `-` / `+`, deslizador, indicador en `px` y botón de restablecer dentro del panel de Biblia (guardado en `localStorage`).
+  - Motor **Auto-Fit** real en la pantalla de proyección que mide el área disponible para aprovechar la ventana sin recortes ni desbordes.
+  - Soporte para pasajes en rango y Biblia paralela.
+- **Cancioneros Fe Viva + Arreglos (Arrangements)**:
+  - Reordenamiento flexible de estrofas/coros, tamaño manual o Auto-Fit, y vista previa sincronizada.
+- **Buscador rápido tipo paleta de comandos (`Ctrl + K` / `Cmd + K`)**:
+  - Parser inteligente de citas bíblicas en español (ej.: `jn 3 16`, `1co 13 4-7`, `sal 23`, `ap 21 4`) y búsqueda en tiempo real por título o letra en cancioneros.
+  - Navegación por teclado (`↑`/`↓`), envío directo a pantalla (`Enter`) o añadir a la cola de servicio (`Shift + Enter`).
+- **Selector ampliado de tipografías (18 fuentes + fuentes locales)**:
+  - Incluye familias optimizadas para proyector (`Montserrat`, `Plus Jakarta Sans`, `Inter`, `Bebas Neue`, `Lora`, `Merriweather`, `EB Garamond`, `Oswald`, `Barlow Condensed`, `Cinzel`, `Newsreader`, `Geist Mono`, entre otras).
+  - Permite cargar archivos locales `.ttf`, `.otf` o `.woff2` desde la cabina con persistencia en `IndexedDB`.
+- **Avisos deslizantes (Ticker / Marquee) en vivo**:
+  - Enciende, edita, ajusta velocidad y retira cintillos informativos sin interrumpir el versículo o canción en proyección.
+- **Cronómetro / Cuenta regresiva por timestamps**:
+  - Basado en reloj real (`Date.now()`) para no perder precisión en segundo plano, con alertas visuales en amarillo y rojo sincronizadas con el proyector.
+- **Sincronización integral con pantalla externa (`/?mode=projector`)**:
+  - Canal en tiempo real `BroadcastChannel` con respaldo en `localStorage` e `IndexedDB`, fondos multimedia, oscurecimiento, modos rápidos (`N` Normal, `C` Limpiar texto, `B` Negro, `L` Logo), Lower Thirds / Chroma para OBS y **Seguro en Vivo**.
+- **Easter Egg — Modo Cabina AV**:
+  - Activación discreta sin interrumpir la proyección: `Alt + Shift + A`, escribir `avmode` fuera de campos de texto o hacer **5 clics rápidos** sobre la insignia/logo en la barra superior.
+- **Empaquetado único para Windows (`Proyektor_FeViva_Setup_4.0.2.exe`)**:
+  - Servidor local sin dependencias externas (`server-prod.mjs`), lanzador de escritorio (`Iniciar_Proyektor.bat`), instalador de complementos (`scripts/install-deps.ps1`) y script de Inno Setup (`Proyektor_FeViva.iss`).
 
 ---
 
-## 📂 Estructura del Proyecto
+## Instalación rápida en cualquier PC con Windows (Recomendado)
 
-La organización local recomendada en disco (`D:\FE VIVA\Proyektor_FeViva\`) separa el código de la aplicación de los datos maestros y respaldos:
+1. Descargue **`Proyektor_FeViva_Setup_4.0.2.exe`** desde la sección [Releases](https://github.com/crisdavid010/tabernaculo-feviva-proyektor/releases) del repositorio.
+2. Ejecute el instalador:
+   - Instala la aplicación en `{autopf}\TabernaculoFeViva\Proyektor_FeViva` (o en la carpeta del usuario si no cuenta con permisos de administrador).
+   - Crea accesos directos en el **Escritorio** y el **Menú Inicio**.
+   - Verifica o instala automáticamente los complementos necesarios (`Node.js` portable y `dist/`) si faltan.
+3. Al concluir, deje marcada la casilla **Iniciar Proyektor Fe Viva v4.0.2 ahora** o abra el acceso directo del Escritorio.
+4. La consola se abrirá en `http://localhost:3000`. Para el segundo monitor o proyector, use el botón **Abrir Pantalla Proyector** (`http://localhost:3000/?mode=projector`).
 
-```text
-D:\FE VIVA\Proyektor_FeViva\
-├── 📁 app/                          # Código fuente de la interfaz web (React / Vite)
-├── 📁 datos_maestros/
-│   ├── 📄 rv1960.json               # Biblia RV1960 completa (66 libros, 31,104 versículos)
-│   └── 📄 cancioneros_fe_viva.json  # Estructura unificada de los 7 cancioneros (2,578 canciones)
-├── 📁 multimedia/
-│   ├── 🖼️ fondos_religiosos/        # Fondos HD 16:9 (temática bíblica, vitrales, fauna simbólica)
-│   ├── 🎬 videos/                   # Clips de apertura, anuncios o fondos animados
-│   └── 🔊 audios/                   # Pistas musicales y efectos
-├── 📁 respaldos/                    # Copias de seguridad automáticas con fecha y hora
-└── 📁 scripts/
-    └── ⚙️ respaldar_datos.ps1       # Validador JSON y respaldo automático en PowerShell
+---
+
+## Ejecución portátil / desde código fuente (sin instalador)
+
+Si descargó o clonó el repositorio directamente:
+
+### Opción A — Lanzador de escritorio en Windows
+Haga doble clic en **`Iniciar_Proyektor.bat`**. El script:
+1. Detecta `runtime\node.exe` portable o el `Node.js` instalado en el sistema (e intenta instalarlo con `scripts\install-deps.ps1` si no existe).
+2. Instala dependencias y compila `dist/` automáticamente si aún no está compilado.
+3. Inicia `server-prod.mjs` en `http://0.0.0.0:3000` y abre el navegador en `http://localhost:3000`.
+
+### Opción B — Línea de comandos (Windows / macOS / Linux)
+```bash
+npm install
+npm run build
+npm start
+```
+
+Para desarrollo con recarga rápida:
+```bash
+npm run dev
 ```
 
 ---
 
-## 🚀 Guía de Uso en Vivo
+## Archivos de datos maestros
 
-### 1️⃣ Preparación antes del servicio
-1. Abre la aplicación en el navegador principal del equipo de proyección.
-2. Verifica en el botón superior **`Datos / JSON`** que tanto **`rv1960.json`** como **`cancioneros_fe_viva.json`** estén cargados en **IndexedDB** (si actualizaste canciones manualmente, impórtalo aquí).
-3. Pulsa **`Abrir Pantalla de Proyector`**, arrastra la ventana secundaria al monitor/proyector extendido y activa pantalla completa (`F` o `F11`).
-
-### 2️⃣ Durante la Alabanza
-1. Ingresa a la pestaña **`Cancioneros`** (o selecciona una canción desde la **`Cola`**).
-2. Filtra por número o título, selecciona la estrofa inicial y haz clic en **`Proyectar Estrofa en Vivo`**.
-3. Usa las flechas del teclado para moverte libremente entre estrofas si el director repite el coro o puente.
-
-### 3️⃣ Durante la Predicación
-1. Abre la pestaña **`Biblia`**, selecciona el libro, capítulo y versículo (o escribe la cita en el buscador).
-2. Haz clic en **`Proyectar en Vivo`**.
-3. Si el predicador continúa leyendo versículos siguientes, avanza con **`Siguiente >`** o la tecla `→` sin salir del módulo bíblico.
+El servidor local (`server-prod.mjs`) resuelve automáticamente los catálogos JSON desde `dist/`, `public/`, `datos_maestros/` o la raíz del proyecto:
+- `public/rv1960.json` — Texto completo de la Biblia Reina-Valera 1960.
+- `public/cancioneros_fe_viva.json` (opcional si desea precargar el cancionero institucional en disco; también puede importarse desde la consola).
 
 ---
 
-## ⌨️ Atajos de Teclado
+## Generar el instalador `.exe` localmente (Windows)
 
-| Tecla | Acción en Vivo |
-| :--- | :--- |
-| `→` / `↓` / `Espacio` | Avanzar a la siguiente estrofa, versículo o página de PDF |
-| `←` / `↑` | Retroceder a la estrofa, versículo o página anterior |
-| `N` | **Modo Normal:** Mostrar texto sobre el fondo activo |
-| `C` | **Solo Fondo (*Clear*):** Ocultar texto dejando visible el fondo |
-| `B` | **Pantalla Negra (*Black*):** Apagar salida visual a negro |
-| `L` | **Logo:** Mostrar pantalla institucional de *Tabernáculo Fe Viva* |
-| `M` | **Silenciar (*Mute*):** Activar/desactivar sonido de video o audio |
-| `F` / `Esc` | Entrar o salir de pantalla completa en la vista de proyección |
+Requisitos: **Node.js 18+** e **[Inno Setup 6](https://jrsoftware.org/isinfo.php)**.
 
-> *Nota: Los atajos se desactivan automáticamente mientras escribes en cualquier campo de búsqueda o edición.*
+```powershell
+# 1. Instalar dependencias y compilar dist/
+npm ci
+npm run build
 
----
+# 2. (Opcional) Descargar runtime portable de Node.js en .\runtime\
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-deps.ps1
 
-## 🛡️ Flujo de Respaldos y Datos
+# 3. Compilar el instalador único con Inno Setup 6
+& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" .\Proyektor_FeViva.iss
+```
 
-Dado que las letras de **`cancioneros_fe_viva.json`** se van enriqueciendo de forma manual, sigue este protocolo antes de cada actualización:
-
-1. **Validar y respaldar:** Ejecuta el script de PowerShell antes de editar o reimportar:
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File "D:\FE VIVA\Proyektor_FeViva\scripts\respaldar_datos.ps1"
-   ```
-2. **Estructura esperada por canción en `cancioneros_fe_viva.json`:**
-   ```json
-   {
-     "id": "001",
-     "numero": "1",
-     "titulo": "Título de la Canción",
-     "autor": "Autor (opcional)",
-     "estrofas": [
-       "Primera estrofa de la canción...",
-       "Coro de la canción..."
-     ]
-   }
-   ```
-3. **Respaldo de configuración:** Desde **`Datos / JSON`**, utiliza **`Exportar Respaldo Completo (.json)`** para guardar tu cola de servicio, fondos y preferencias visuales.
+El ejecutable final se generará en:
+```text
+Output\Proyektor_FeViva_Setup_4.0.2.exe
+```
 
 ---
 
-<div align="center">
+## Publicación automática en GitHub Releases (v4.0.2)
 
-Desarrollado para el ministerio audiovisual de **Tabernáculo Fe Viva** ✨  
-*«Todo lo que hagáis, hacedlo de corazón, como para el Señor...» — Colosenses 3:23*
+El flujo `.github/workflows/release-v4.0.2.yml` compila automáticamente la app, incrusta el runtime portable de Node.js x64, genera `Proyektor_FeViva_Setup_4.0.2.exe` con su firma `.sha256` y lo publica en **GitHub Releases** cada vez que se sube una etiqueta `v*`:
 
-</div>
+```bash
+git add .
+git commit -m "chore(release): preparar Proyektor_FeViva v4.0.2 con instalador Windows"
+git tag -a v4.0.2 -m "Proyektor_FeViva v4.0.2"
+git push origin main --follow-tags
+```
+
+---
+
+## Atajos de teclado principales
+
+| Atajo | Acción |
+| --- | --- |
+| `Ctrl + K` / `Cmd + K` | Abrir buscador rápido (Biblia + Cancioneros) |
+| `N` / `C` / `B` / `L` | Modos de salida: Normal / Limpiar texto / Negro / Logo |
+| `←` / `→` | Diapositiva o versículo anterior / siguiente |
+| `Alt + Shift + A` | Abrir/cerrar **Modo Cabina AV** (Easter Egg) |
+
+---
+
+© Tabernáculo Fe Viva — Equipo de Audiovisual.

@@ -12,12 +12,16 @@ interface LibrarySidebarProps {
   sidebarMode?: SidebarMode;
   onSidebarModeChange?: (mode: SidebarMode) => void;
   rundown?: RundownItem[];
+  liveSafeLock?: boolean;
   onAddPresentationToRundown?: (presentation: Presentation) => void;
   onLaunchRundownItem?: (item: RundownItem) => void;
   onMoveRundownItem?: (fromIndex: number, toIndex: number) => void;
+  onDuplicateRundownItem?: (id: string) => void;
   onRemoveRundownItem?: (id: string) => void;
   onAddAnnouncementToRundown?: (title: string, text: string, goLiveNow: boolean) => void;
   onClearRundown?: () => void;
+  onExportRundown?: () => void;
+  onImportRundown?: (file: File) => void;
   onGoToBible?: () => void;
   onGoToSongbooks?: () => void;
   onSelect: (id: string) => void;
@@ -40,12 +44,16 @@ export function LibrarySidebar({
   sidebarMode = 'library',
   onSidebarModeChange,
   rundown = [],
+  liveSafeLock = false,
   onAddPresentationToRundown,
   onLaunchRundownItem,
   onMoveRundownItem,
+  onDuplicateRundownItem,
   onRemoveRundownItem,
   onAddAnnouncementToRundown,
   onClearRundown,
+  onExportRundown,
+  onImportRundown,
   onGoToBible,
   onGoToSongbooks,
   onSelect,
@@ -122,11 +130,15 @@ export function LibrarySidebar({
         <RundownPanel
           items={rundown}
           activeLivePresentationId={activeLiveId}
+          liveSafeLock={liveSafeLock}
           onLaunchItem={onLaunchRundownItem}
           onMoveItem={onMoveRundownItem}
+          onDuplicateItem={onDuplicateRundownItem}
           onRemoveItem={onRemoveRundownItem}
           onAddAnnouncement={onAddAnnouncementToRundown}
           onClearRundown={onClearRundown}
+          onExportRundown={onExportRundown}
+          onImportRundown={onImportRundown}
           onGoToBible={onGoToBible}
           onGoToSongbooks={onGoToSongbooks}
         />
@@ -270,7 +282,7 @@ export function LibrarySidebar({
                         >
                           <Copy className="w-3.5 h-3.5" />
                         </button>
-                        {presentations.length > 1 && (
+                        {presentations.length > 1 && !liveSafeLock && (
                           <button
                             type="button"
                             onClick={(e) => {

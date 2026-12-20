@@ -19,9 +19,17 @@ import { SettingsView } from './components/SettingsView';
 import { SlideEditorView } from './components/SlideEditorView';
 import { SlideGrid } from './components/SlideGrid';
 import { SongbooksView } from './components/SongbooksView';
+import { getProjectionFontMeta } from './config/projectionFonts';
 import { DEFAULT_EAGLE_LOGO_URL, PRESET_BACKGROUNDS } from './data/presets';
 import { fetchPublicRv1960, RV1960_SAMPLE } from './data/rv1960Sample';
 import { SONGBOOKS_SAMPLE } from './data/songbookSample';
+import {
+  getCustomFontBuffer,
+  hydrateAllCustomFonts,
+  importLocalFontFile,
+  loadCustomFontRecords,
+  removeCustomFontRecord,
+} from './services/customFonts';
 import {
   clearBibleDatasetHybrid,
   clearSongbookDatasetHybrid,
@@ -54,11 +62,15 @@ import type {
   AudioPlaybackState,
   BibleDataset,
   CountdownConfig,
+  CustomFontRecord,
+  FontFamilyOption,
   LiveProjectionState,
   MediaAsset,
   NextPreviewInfo,
+  OutputStyle,
   PersistedAppState,
   Presentation,
+  ProjectionFontCategory,
   ProjectionMode,
   RundownItem,
   SidebarMode,
@@ -76,6 +88,7 @@ function buildLiveState(params: {
   slide: SlideItem | null;
   background: SlideBackground;
   displayMode: ProjectionMode;
+  outputStyle?: OutputStyle;
   logoBackground: SlideBackground;
   settings: AppSettings;
   ticker: TickerConfig;
@@ -94,6 +107,7 @@ function buildLiveState(params: {
     slide,
     background,
     displayMode,
+    outputStyle = 'standard',
     logoBackground,
     settings,
     ticker,
@@ -112,6 +126,18 @@ function buildLiveState(params: {
   const subtitle = slide?.subtitle ?? (presentation?.author || settings.churchName);
   const text = slide?.text ?? '';
   const effectiveBg = displayMode === 'logo' ? logoBackground : background;
+  const effectiveFontFamily: FontFamilyOption =
+    slide?.fontFamily ?? settings.defaultFontFamily ?? 'sans';
+  const storedCustomFonts = loadCustomFontRecords();
+  const matchedCustomFont = effectiveFontFamily.startsWith('custom:')
+    ? storedCustomFonts.find((f) => f.id === effectiveFontFamily) ?? null
+    : null;
+  const resolvedFontMeta = getProjectionFontMeta(
+    effectiveFontFamily,
+    storedCustomFonts,
+    matchedCustomFont
+  );
+  const effectiveFontWeight = slide?.fontWeight ?? resolvedFontMeta.recommendedWeight;
 
   return {
     title,
@@ -120,6 +146,7 @@ function buildLiveState(params: {
     reference,
     backgroundUrl: effectiveBg.value,
     displayMode,
+    outputStyle,
     tickerText: ticker.enabled ? ticker.text : '',
     timer,
     activeSlideId: slide?.id ?? null,
@@ -132,6 +159,9 @@ function buildLiveState(params: {
     transitionEnabled: settings.fadeEnabled ?? true,
     transitionDurationMs: settings.fadeDurationMs ?? 320,
     nextItem,
+    fontFamily: effectiveFontFamily,
+    fontWeight: effectiveFontWeight,
+    customFont: matchedCustomFont,
     slide,
     background,
     logoBackground,
@@ -159,6 +189,7 @@ function buildLiveStateFromAppState(appState: PersistedAppState): LiveProjection
     slide,
     background: bg,
     displayMode: appState.live.mode,
+    outputStyle: appState.live.outputStyle ?? 'standard',
     logoBackground: appState.live.logoBackground,
     settings: appState.settings,
     ticker: appState.ticker,
@@ -206,10 +237,18 @@ function OperatorConsole() {
   const [datasetsHydrated, setDatasetsHydrated] = useState(false);
   const [isLoadingPublicBible, setIsLoadingPublicBible] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  const [customFonts, setCustomFonts] = useState<CustomFontRecord[]>(() =>
+    loadCustomFontRecords()
+  );
+  const [fontsVersion, setFontsVersion] = useState(0);
 
   useEffect(() => {
     void loadSecondBibleDatasetHybrid().then((sb) => {
       if (sb) setSecondBible(sb);
+    });
+    void hydrateAllCustomFonts().then((records) => {
+      setCustomFonts(records);
+      setFontsVersion((v) => v + 1);
     });
   }, []);
 
@@ -237,6 +276,13 @@ function OperatorConsole() {
   const [toast, setToast] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [allMuted, setAllMuted] = useState(false);
+  const [liveSafeLock, setLiveSafeLock] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('tfv_live_safe_lock') === 'true';
+    } catch {
+      return false;
+    }
+  });
   const [externalNextItem, setExternalNextItem] = useState<NextPreviewInfo | null>(null);
   const [audioState, setAudioState] = useState<AudioPlaybackState>({
     mediaId: null,
@@ -334,6 +380,28 @@ function OperatorConsole() {
     []
   );
 
+  const pushCustomFontToProjector = useCallback(
+    async (fontRecord: CustomFontRecord, targetWin?: Window | null, preloadedBuffer?: ArrayBuffer) => {
+      try {
+        const buffer = preloadedBuffer ?? (await getCustomFontBuffer(fontRecord.mediaId));
+        if (!buffer) return;
+        const msg = {
+          type: 'FONT_DATA' as const,
+          fontRecord,
+          buffer,
+        };
+        transportRef.current?.sendMessage(msg);
+        const popup = targetWin ?? projectionWinRef.current;
+        if (popup && !popup.closed) {
+          popup.postMessage({ ...msg, timestamp: Date.now() }, window.location.origin);
+        }
+      } catch {
+        // Ignorar si la ventana fue cerrada o falló la transferencia
+      }
+    },
+    []
+  );
+
   const commitLiveState = useCallback(
     (next: LiveProjectionState) => {
       payloadRef.current = next;
@@ -364,8 +432,12 @@ function OperatorConsole() {
           void pushMediaDataToProjector(activeBg.mediaId, activeBg.type);
         }
       }
+      // 4. Si se proyecta una fuente local personalizada, asegurar su envío al proyector externo
+      if (next.customFont) {
+        void pushCustomFontToProjector(next.customFont);
+      }
     },
-    [pushMediaDataToProjector]
+    [pushMediaDataToProjector, pushCustomFontToProjector]
   );
 
   const showToast = useCallback((message: string) => {
@@ -516,8 +588,13 @@ function OperatorConsole() {
         if (activeBg?.mediaId && (activeBg.type === 'image' || activeBg.type === 'video')) {
           void pushMediaDataToProjector(activeBg.mediaId, activeBg.type);
         }
+        if (payloadRef.current.customFont) {
+          void pushCustomFontToProjector(payloadRef.current.customFont);
+        }
       } else if (message.type === 'REQUEST_MEDIA' && message.mediaId && message.mediaType) {
         void pushMediaDataToProjector(message.mediaId, message.mediaType);
+      } else if (message.type === 'REQUEST_FONT' && message.fontRecord) {
+        void pushCustomFontToProjector(message.fontRecord);
       }
     });
 
@@ -527,6 +604,7 @@ function OperatorConsole() {
         type?: string;
         mediaId?: string;
         mediaType?: 'image' | 'video';
+        fontRecord?: CustomFontRecord;
       } | null;
       const sourceWin = event.source as Window | null;
 
@@ -544,8 +622,13 @@ function OperatorConsole() {
         if (activeBg?.mediaId && (activeBg.type === 'image' || activeBg.type === 'video')) {
           void pushMediaDataToProjector(activeBg.mediaId, activeBg.type, sourceWin);
         }
+        if (payloadRef.current.customFont) {
+          void pushCustomFontToProjector(payloadRef.current.customFont, sourceWin);
+        }
       } else if (data?.type === 'REQUEST_MEDIA' && data.mediaId && data.mediaType) {
         void pushMediaDataToProjector(data.mediaId, data.mediaType, sourceWin);
+      } else if (data?.type === 'REQUEST_FONT' && data.fontRecord) {
+        void pushCustomFontToProjector(data.fontRecord, sourceWin);
       }
     };
 
@@ -557,26 +640,30 @@ function OperatorConsole() {
       transport.destroy();
       transportRef.current = null;
     };
-  }, [pushMediaDataToProjector]);
+  }, [pushMediaDataToProjector, pushCustomFontToProjector]);
 
-  // Mantener liveState sincronizado automáticamente si cambian settings, ticker, countdown,
-  // fondo o texto de la presentación activa desde el editor o gestor de fondos
+  // Mantener liveState sincronizado automáticamente ante CUALQUIER cambio visible
+  // (texto, tipografía, tamaño, Auto-Fit, alineación, posición, versión paralela,
+  // fondo, oscurecimiento, formato OBS/croma, avisos ticker, cronómetro y ajustes)
   useEffect(() => {
     const prev = payloadRef.current;
+    const currentOutputStyle: OutputStyle = state.live.outputStyle ?? 'standard';
 
-    // Si hay un recurso multimedia proyectado (foto/video/PDF), solo actualizar ajustes/ticker/timer/modo/mute
+    // Si hay un recurso multimedia proyectado (foto/video/PDF), actualizar metadatos/overlays/modo
     if (prev.activeSlideId && prev.activeSlideId.startsWith('media:')) {
       const metaChanged =
         prev.displayMode !== state.live.mode ||
-        prev.logoBackground !== state.live.logoBackground ||
-        prev.settings !== state.settings ||
-        prev.ticker !== state.ticker ||
-        prev.timer !== state.countdown ||
+        (prev.outputStyle ?? 'standard') !== currentOutputStyle ||
+        JSON.stringify(prev.logoBackground) !== JSON.stringify(state.live.logoBackground) ||
+        JSON.stringify(prev.settings) !== JSON.stringify(state.settings) ||
+        JSON.stringify(prev.ticker) !== JSON.stringify(state.ticker) ||
+        JSON.stringify(prev.timer) !== JSON.stringify(state.countdown) ||
         Boolean(prev.allMuted) !== allMuted;
       if (metaChanged) {
         commitLiveState({
           ...prev,
           displayMode: state.live.mode,
+          outputStyle: currentOutputStyle,
           logoBackground: state.live.logoBackground,
           settings: state.settings,
           ticker: state.ticker,
@@ -607,15 +694,14 @@ function OperatorConsole() {
       prev.activeSlideId !== (slide?.id ?? null) ||
       prev.activeSlideIndex !== safeIdx ||
       prev.displayMode !== state.live.mode ||
-      prev.text !== (slide?.text ?? '') ||
-      prev.reference !== (slide?.label ?? '') ||
-      prev.subtitle !== (slide?.subtitle ?? (pres?.author || state.settings.churchName)) ||
+      (prev.outputStyle ?? 'standard') !== currentOutputStyle ||
       prev.title !== (pres?.title ?? state.settings.churchName) ||
-      prev.background !== bg ||
-      prev.logoBackground !== state.live.logoBackground ||
-      prev.settings !== state.settings ||
-      prev.ticker !== state.ticker ||
-      prev.timer !== state.countdown ||
+      JSON.stringify(prev.slide) !== JSON.stringify(slide) ||
+      JSON.stringify(prev.background) !== JSON.stringify(bg) ||
+      JSON.stringify(prev.logoBackground) !== JSON.stringify(state.live.logoBackground) ||
+      JSON.stringify(prev.settings) !== JSON.stringify(state.settings) ||
+      JSON.stringify(prev.ticker) !== JSON.stringify(state.ticker) ||
+      JSON.stringify(prev.timer) !== JSON.stringify(state.countdown) ||
       Boolean(prev.allMuted) !== allMuted;
 
     if (changed) {
@@ -626,6 +712,7 @@ function OperatorConsole() {
           slide,
           background: bg,
           displayMode: state.live.mode,
+          outputStyle: currentOutputStyle,
           logoBackground: state.live.logoBackground,
           settings: state.settings,
           ticker: state.ticker,
@@ -706,6 +793,7 @@ function OperatorConsole() {
           slide: targetSlide,
           background: targetBg,
           displayMode: 'normal',
+          outputStyle: state.live.outputStyle ?? 'standard',
           logoBackground: state.live.logoBackground,
           settings: state.settings,
           ticker: state.ticker,
@@ -724,7 +812,7 @@ function OperatorConsole() {
         },
       }));
     },
-    [state.presentations, state.live.logoBackground, state.settings, state.ticker, state.countdown, commitLiveState]
+    [state.presentations, state.live.logoBackground, state.live.outputStyle, state.settings, state.ticker, state.countdown, commitLiveState]
   );
 
   const handleNextSlide = useCallback(() => {
@@ -741,6 +829,7 @@ function OperatorConsole() {
         slide: targetSlide,
         background: targetBg,
         displayMode: 'normal',
+        outputStyle: state.live.outputStyle ?? 'standard',
         logoBackground: state.live.logoBackground,
         settings: state.settings,
         ticker: state.ticker,
@@ -757,7 +846,7 @@ function OperatorConsole() {
         mode: 'normal',
       },
     }));
-  }, [livePresentation, safeLiveSlideIndex, state.live.logoBackground, state.settings, state.ticker, state.countdown, commitLiveState]);
+  }, [livePresentation, safeLiveSlideIndex, state.live.logoBackground, state.live.outputStyle, state.settings, state.ticker, state.countdown, commitLiveState]);
 
   const handlePrevSlide = useCallback(() => {
     if (!livePresentation || livePresentation.slides.length === 0) return;
@@ -773,6 +862,7 @@ function OperatorConsole() {
         slide: targetSlide,
         background: targetBg,
         displayMode: 'normal',
+        outputStyle: state.live.outputStyle ?? 'standard',
         logoBackground: state.live.logoBackground,
         settings: state.settings,
         ticker: state.ticker,
@@ -789,7 +879,7 @@ function OperatorConsole() {
         mode: 'normal',
       },
     }));
-  }, [livePresentation, safeLiveSlideIndex, state.live.logoBackground, state.settings, state.ticker, state.countdown, commitLiveState]);
+  }, [livePresentation, safeLiveSlideIndex, state.live.logoBackground, state.live.outputStyle, state.settings, state.ticker, state.countdown, commitLiveState]);
 
   const handleSetMode = useCallback(
     (mode: ProjectionMode) => {
@@ -811,6 +901,42 @@ function OperatorConsole() {
     },
     [commitLiveState]
   );
+
+  const handleSetOutputStyle = useCallback(
+    (outputStyle: OutputStyle) => {
+      const current = payloadRef.current;
+      commitLiveState({
+        ...current,
+        outputStyle,
+        timestamp: Date.now(),
+      });
+      setState((prev) => ({
+        ...prev,
+        live: {
+          ...prev.live,
+          outputStyle,
+        },
+      }));
+    },
+    [commitLiveState]
+  );
+
+  const handleToggleLiveSafeLock = useCallback(() => {
+    setLiveSafeLock((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('tfv_live_safe_lock', String(next));
+      } catch {
+        // Ignorar
+      }
+      showToast(
+        next
+          ? 'Seguro en Vivo activado: borrados bloqueados durante el servicio.'
+          : 'Seguro en Vivo desactivado.'
+      );
+      return next;
+    });
+  }, [showToast]);
 
   // Atajos de teclado globales (ignorados dentro de campos de texto)
   useEffect(() => {
@@ -850,7 +976,7 @@ function OperatorConsole() {
         return;
       }
 
-      if (bgPickerTarget || dataManagerOpen || isAvCabinOpen) return;
+      if (bgPickerTarget || dataManagerOpen || isAvCabinOpen || isCommandPaletteOpen) return;
 
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName?.toLowerCase();
@@ -875,6 +1001,16 @@ function OperatorConsole() {
       }
 
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+      // Salto directo por tecla numérica 1–9 a la sección/estrofa correspondiente en vista En Vivo
+      if (/^[1-9]$/.test(e.key) && activeTab === 'live' && selectedPresentation) {
+        const slideIdx = Number(e.key) - 1;
+        if (slideIdx < selectedPresentation.slides.length) {
+          e.preventDefault();
+          goToSlideLive(selectedPresentation.id, slideIdx);
+          return;
+        }
+      }
 
       if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === ' ') {
         if (activeTab === 'live' || inlineProjectionOpen) {
@@ -925,11 +1061,16 @@ function OperatorConsole() {
     activeTab,
     bgPickerTarget,
     dataManagerOpen,
+    isAvCabinOpen,
+    isCommandPaletteOpen,
     inlineProjectionOpen,
+    selectedPresentation,
+    goToSlideLive,
     handleNextSlide,
     handlePrevSlide,
     handleSetMode,
     liveState.displayMode,
+    typedBuffer,
     commitLiveState,
     showToast,
   ]);
@@ -948,11 +1089,19 @@ function OperatorConsole() {
       const existing = projectionWinRef.current;
       if (existing && !existing.closed) {
         existing.focus();
-        transportRef.current?.publishState(payloadRef.current);
+        const latest = { ...payloadRef.current, timestamp: Date.now() };
+        payloadRef.current = latest;
+        saveLiveStateToStorage(latest);
+        transportRef.current?.publishState(latest);
         try {
-          existing.postMessage(payloadRef.current, window.location.origin);
+          existing.postMessage(latest, window.location.origin);
         } catch {
           // Ignorar
+        }
+        const activeBg =
+          latest.displayMode === 'logo' ? latest.logoBackground : latest.background;
+        if (activeBg?.mediaId && (activeBg.type === 'image' || activeBg.type === 'video')) {
+          void pushMediaDataToProjector(activeBg.mediaId, activeBg.type, existing);
         }
         showToast('Ventana de proyección enfocada y sincronizada.');
         return;
@@ -973,7 +1122,8 @@ function OperatorConsole() {
       setPopupNotice(null);
 
       const pushCurrentState = () => {
-        const latest = payloadRef.current;
+        const latest = { ...payloadRef.current, timestamp: Date.now() };
+        payloadRef.current = latest;
         saveLiveStateToStorage(latest);
         transportRef.current?.publishState(latest);
         try {
@@ -983,6 +1133,14 @@ function OperatorConsole() {
         } catch {
           // Ignorar
         }
+        const activeBg =
+          latest.displayMode === 'logo' ? latest.logoBackground : latest.background;
+        if (activeBg?.mediaId && (activeBg.type === 'image' || activeBg.type === 'video')) {
+          void pushMediaDataToProjector(activeBg.mediaId, activeBg.type, win);
+        }
+        if (latest.customFont) {
+          void pushCustomFontToProjector(latest.customFont, win);
+        }
       };
 
       try {
@@ -991,9 +1149,9 @@ function OperatorConsole() {
         // Ignorar si el navegador restringe acceso cross-window
       }
 
-      window.setTimeout(pushCurrentState, 100);
-      window.setTimeout(pushCurrentState, 300);
-      window.setTimeout(pushCurrentState, 700);
+      window.setTimeout(pushCurrentState, 120);
+      window.setTimeout(pushCurrentState, 350);
+      window.setTimeout(pushCurrentState, 800);
       showToast('Ventana de proyección abierta y sincronizada.');
     } catch {
       setPopupNotice(projectionUrl.toString());
@@ -1054,6 +1212,10 @@ function OperatorConsole() {
   };
 
   const handleDeletePresentation = (id: string) => {
+    if (liveSafeLock) {
+      showToast('Bloqueado: desactiva Seguro en Vivo para eliminar.');
+      return;
+    }
     setState((prev) => {
       if (prev.presentations.length <= 1) return prev;
       const remaining = prev.presentations.filter((p) => p.id !== id);
@@ -1230,6 +1392,38 @@ function OperatorConsole() {
     });
   };
 
+  const handleAdjustCountdown = (deltaSeconds: number) => {
+    const now = Date.now();
+    setNowMs(now);
+    setState((prev) => {
+      const currentRemaining = getEffectiveRemainingSeconds(prev.countdown, now);
+      const nextRemaining = Math.max(0, Math.min(180 * 60, currentRemaining + deltaSeconds));
+      const nextDuration = Math.max(prev.countdown.durationSeconds, nextRemaining);
+      if (prev.countdown.isRunning) {
+        return {
+          ...prev,
+          countdown: {
+            ...prev.countdown,
+            durationSeconds: nextDuration,
+            remainingSeconds: nextRemaining,
+            endsAt: nextRemaining > 0 ? now + nextRemaining * 1000 : null,
+            isRunning: nextRemaining > 0,
+          },
+        };
+      }
+      return {
+        ...prev,
+        countdown: {
+          ...prev.countdown,
+          durationSeconds: Math.max(1, nextRemaining),
+          remainingSeconds: nextRemaining,
+          endsAt: null,
+          isRunning: false,
+        },
+      };
+    });
+  };
+
   // Biblia RV1960 (híbrido localStorage / IndexedDB)
   const handleImportBible = async (dataset: BibleDataset) => {
     const stored = await saveBibleDatasetHybrid(dataset);
@@ -1361,6 +1555,7 @@ function OperatorConsole() {
         slide,
         background: updatedQuick.defaultBackground,
         displayMode: 'normal',
+        outputStyle: state.live.outputStyle ?? 'standard',
         logoBackground: state.live.logoBackground,
         settings: state.settings,
         ticker: state.ticker,
@@ -1417,6 +1612,7 @@ function OperatorConsole() {
         slide,
         background: updatedQuick.defaultBackground,
         displayMode: 'normal',
+        outputStyle: state.live.outputStyle ?? 'standard',
         logoBackground: state.live.logoBackground,
         settings: state.settings,
         ticker: state.ticker,
@@ -1491,7 +1687,30 @@ function OperatorConsole() {
     });
   };
 
+  const handleDuplicateRundownItem = (id: string) => {
+    setState((prev) => {
+      const idx = prev.rundown.findIndex((item) => item.id === id);
+      if (idx < 0) return prev;
+      const source = prev.rundown[idx];
+      const copy: RundownItem = {
+        ...source,
+        id: generateId('run'),
+        title: `${source.title} (Copia)`,
+        slides: source.slides?.map((s) => ({ ...s, id: generateId('slide') })),
+        createdAt: new Date().toISOString(),
+      };
+      const next = [...prev.rundown];
+      next.splice(idx + 1, 0, copy);
+      return { ...prev, rundown: next };
+    });
+    showToast('Elemento duplicado en la cola de servicio.');
+  };
+
   const handleRemoveRundownItem = (id: string) => {
+    if (liveSafeLock) {
+      showToast('Bloqueado: desactiva Seguro en Vivo para quitar elementos.');
+      return;
+    }
     setState((prev) => ({
       ...prev,
       rundown: prev.rundown.filter((item) => item.id !== id),
@@ -1499,8 +1718,64 @@ function OperatorConsole() {
   };
 
   const handleClearRundown = () => {
+    if (liveSafeLock) {
+      showToast('Bloqueado: desactiva Seguro en Vivo para vaciar la cola.');
+      return;
+    }
     setState((prev) => ({ ...prev, rundown: [] }));
     showToast('Cola de servicio vaciada.');
+  };
+
+  const handleExportRundown = () => {
+    const payload = {
+      app: 'Tabernáculo Fe Viva',
+      kind: 'rundown',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      items: state.rundown,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `orden-servicio-feviva-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(`Cola de servicio exportada (${state.rundown.length} ítems).`);
+  };
+
+  const handleImportRundown = async (file: File) => {
+    try {
+      const text = await file.text();
+      const parsed: unknown = JSON.parse(text);
+      const rawItems = Array.isArray(parsed)
+        ? parsed
+        : parsed && typeof parsed === 'object' && Array.isArray((parsed as { items?: unknown }).items)
+          ? (parsed as { items: unknown[] }).items
+          : null;
+      if (!rawItems) {
+        showToast('El JSON no contiene una cola de servicio válida.');
+        return;
+      }
+      const validItems: RundownItem[] = rawItems
+        .filter((it): it is RundownItem => Boolean(it && typeof it === 'object' && 'title' in it && 'type' in it))
+        .map((it) => ({
+          ...it,
+          id: generateId('run'),
+          createdAt: it.createdAt || new Date().toISOString(),
+        }));
+      if (validItems.length === 0) {
+        showToast('No se encontraron elementos válidos en el JSON.');
+        return;
+      }
+      setState((prev) => ({
+        ...prev,
+        rundown: validItems,
+      }));
+      showToast(`Orden de servicio importado (${validItems.length} ítems).`);
+    } catch {
+      showToast('No se pudo leer el archivo JSON de cola de servicio.');
+    }
   };
 
   const handleLaunchRundownItem = (item: RundownItem) => {
@@ -1945,7 +2220,53 @@ function OperatorConsole() {
     }));
   };
 
+  const handleApplyGlobalFont = (family: FontFamilyOption) => {
+    const meta = getProjectionFontMeta(family, customFonts);
+    handleUpdateSettings({ defaultFontFamily: family });
+    showToast(`Look global actualizado a ${meta.label}.`);
+  };
+
+  const handleImportCustomFont = async (
+    file: File,
+    category: ProjectionFontCategory = 'cancion',
+    recommendedWeight = 600
+  ): Promise<{ ok: boolean; message: string; record?: CustomFontRecord }> => {
+    const result = await importLocalFontFile(file, category, recommendedWeight);
+    if (!result.ok) {
+      showToast(result.error);
+      return { ok: false, message: result.error };
+    }
+    const updated = loadCustomFontRecords();
+    setCustomFonts(updated);
+    setFontsVersion((v) => v + 1);
+    void pushCustomFontToProjector(result.record, undefined, result.buffer);
+    showToast(`Fuente local cargada: ${result.record.label}`);
+    return {
+      ok: true,
+      message: `Fuente «${result.record.label}» disponible en Biblia, Cancioneros y Editor.`,
+      record: result.record,
+    };
+  };
+
+  const handleDeleteCustomFont = async (record: CustomFontRecord) => {
+    if (liveSafeLock) {
+      showToast('Bloqueado: desactiva Seguro en Vivo para eliminar fuentes.');
+      return;
+    }
+    const remaining = await removeCustomFontRecord(record);
+    setCustomFonts(remaining);
+    setFontsVersion((v) => v + 1);
+    if (state.settings.defaultFontFamily === record.id) {
+      handleUpdateSettings({ defaultFontFamily: 'sans' });
+    }
+    showToast(`Fuente eliminada: ${record.label}`);
+  };
+
   const handleRestoreDefaults = () => {
+    if (liveSafeLock) {
+      showToast('Bloqueado: desactiva Seguro en Vivo para restaurar.');
+      return;
+    }
     const fresh = createInitialState();
     setState(fresh);
   };
@@ -1969,6 +2290,8 @@ function OperatorConsole() {
         settings={state.settings}
         hasAnyDatasetLoaded={hasAnyDatasetLoaded}
         allMuted={allMuted}
+        liveSafeLock={liveSafeLock}
+        onToggleLiveSafeLock={handleToggleLiveSafeLock}
         onToggleMuteAll={handleToggleMuteAll}
         onUploadLogo={handleUploadLogo}
         onOpenDataManager={() => setDataManagerOpen(true)}
@@ -2121,12 +2444,16 @@ function OperatorConsole() {
               sidebarMode={sidebarMode}
               onSidebarModeChange={setSidebarMode}
               rundown={state.rundown}
+              liveSafeLock={liveSafeLock}
               onAddPresentationToRundown={handleAddPresentationToRundown}
               onLaunchRundownItem={handleLaunchRundownItem}
               onMoveRundownItem={handleMoveRundownItem}
+              onDuplicateRundownItem={handleDuplicateRundownItem}
               onRemoveRundownItem={handleRemoveRundownItem}
               onAddAnnouncementToRundown={handleAddAnnouncementToRundown}
               onClearRundown={handleClearRundown}
+              onExportRundown={handleExportRundown}
+              onImportRundown={handleImportRundown}
               onGoToBible={() => setActiveTab('bible')}
               onGoToSongbooks={() => setActiveTab('songbooks')}
               onSelect={(id) => goToSlideLive(id, 0)}
@@ -2141,8 +2468,11 @@ function OperatorConsole() {
               activeSlideId={liveState.activeSlideId}
               activeSlideIndex={safeLiveSlideIndex}
               liveMode={liveState.displayMode}
+              outputStyle={liveState.outputStyle ?? 'standard'}
               logoBackground={liveState.logoBackground}
               settings={liveState.settings}
+              customFonts={customFonts}
+              fontsVersion={fontsVersion}
               onSelectSlideLive={goToSlideLive}
               onPrevSlide={handlePrevSlide}
               onNextSlide={handleNextSlide}
@@ -2155,6 +2485,7 @@ function OperatorConsole() {
                   });
                 }
               }}
+              onUpdatePresentation={handleSavePresentation}
               onAddToRundown={handleAddPresentationToRundown}
               onCreateNew={handleCreatePresentation}
             />
@@ -2169,8 +2500,11 @@ function OperatorConsole() {
               videoState={liveState.video ?? null}
               allMuted={allMuted}
               mode={liveState.displayMode}
+              outputStyle={liveState.outputStyle ?? 'standard'}
               logoBackground={liveState.logoBackground}
               settings={liveState.settings}
+              customFonts={customFonts}
+              fontsVersion={fontsVersion}
               ticker={liveState.ticker}
               countdown={liveState.timer}
               countdownRemaining={countdownRemaining}
@@ -2181,6 +2515,7 @@ function OperatorConsole() {
               onPrev={handlePrevSlide}
               onNext={handleNextSlide}
               onSetMode={handleSetMode}
+              onSetOutputStyle={handleSetOutputStyle}
               onOpenFullscreen={() => setInlineProjectionOpen(true)}
               onOpenProjectorWindow={handleOpenProjectionWindow}
               onOpenBackgroundManager={() => {
@@ -2198,6 +2533,7 @@ function OperatorConsole() {
               onStartCountdown={handleStartCountdown}
               onPauseCountdown={handlePauseCountdown}
               onResetCountdown={handleResetCountdown}
+              onAdjustCountdown={handleAdjustCountdown}
             />
           </div>
         )}
@@ -2208,6 +2544,7 @@ function OperatorConsole() {
               presentations={state.presentations}
               selectedId={selectedPresentation?.id ?? null}
               activeLiveId={liveState.activePresentationId}
+              liveSafeLock={liveSafeLock}
               onSelect={(id) =>
                 setState((prev) => ({ ...prev, selectedPresentationId: id }))
               }
@@ -2219,6 +2556,9 @@ function OperatorConsole() {
               presentation={selectedPresentation}
               logoBackground={liveState.logoBackground}
               settings={liveState.settings}
+              customFonts={customFonts}
+              fontsVersion={fontsVersion}
+              liveSafeLock={liveSafeLock}
               onSavePresentation={handleSavePresentation}
               onOpenBackgroundPicker={(scope, slideId) => {
                 if (!selectedPresentation) return;
@@ -2249,6 +2589,7 @@ function OperatorConsole() {
             bible={bible}
             secondBible={secondBible}
             activeSlideId={liveState.activeSlideId}
+            customFonts={customFonts}
             isLoadingPublicBible={isLoadingPublicBible}
             onImportBible={handleImportBible}
             onImportSecondBible={handleImportSecondBible}
@@ -2260,6 +2601,7 @@ function OperatorConsole() {
             onCreatePresentationFromBible={handleCreatePresentationFromBible}
             onProjectVerseLive={handleProjectVerseLive}
             onAddRundownItem={handleAddRundownItem}
+            onApplyGlobalFont={handleApplyGlobalFont}
             onUpdateNextPreview={setExternalNextItem}
           />
         )}
@@ -2268,11 +2610,13 @@ function OperatorConsole() {
           <SongbooksView
             songbooks={songbooks}
             activeSlideId={liveState.activeSlideId}
+            customFonts={customFonts}
             onOpenDataManager={() => setDataManagerOpen(true)}
             onLoadQuickSample={handleLoadQuickSample}
             onProjectSongSlideLive={handleProjectSongSlideLive}
             onAddRundownItem={handleAddRundownItem}
             onSaveSongAsPresentation={handleCreatePresentationFromBible}
+            onApplyGlobalFont={handleApplyGlobalFont}
             onUpdateNextPreview={setExternalNextItem}
           />
         )}
@@ -2306,7 +2650,11 @@ function OperatorConsole() {
           <SettingsView
             settings={state.settings}
             logoBackground={state.live.logoBackground}
+            customFonts={customFonts}
+            liveSafeLock={liveSafeLock}
             onUpdateSettings={handleUpdateSettings}
+            onImportCustomFont={handleImportCustomFont}
+            onDeleteCustomFont={handleDeleteCustomFont}
             onUploadLogo={handleUploadLogo}
             onResetLogo={handleResetLogo}
             onOpenLogoBgPicker={() => setBgPickerTarget({ scope: 'logo' })}
@@ -2401,7 +2749,7 @@ function OperatorConsole() {
               ? `Base ${bible.abbreviation || bible.version} (${bible.books.length} libros)`
               : 'Sin base bíblica'}
           </span>
-          <span>Tabernáculo Fe Viva</span>
+          <span className="text-[#d4af37]/90">Proyektor Fe Viva · v4.0.2</span>
         </div>
       </footer>
 

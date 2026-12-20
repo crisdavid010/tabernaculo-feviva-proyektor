@@ -1,4 +1,4 @@
-import { Database, ExternalLink, Search, Upload, Volume2, VolumeX } from 'lucide-react';
+import { Database, ExternalLink, Lock, Search, Unlock, Upload, Volume2, VolumeX } from 'lucide-react';
 import { useRef } from 'react';
 import { DEFAULT_EAGLE_LOGO_URL } from '../data/presets';
 import type { AppSettings, AppTab } from '../types';
@@ -9,6 +9,8 @@ interface HeaderProps {
   settings: AppSettings;
   hasAnyDatasetLoaded: boolean;
   allMuted?: boolean;
+  liveSafeLock?: boolean;
+  onToggleLiveSafeLock?: () => void;
   onToggleMuteAll?: () => void;
   onUploadLogo: (file: File) => void;
   onOpenDataManager: () => void;
@@ -32,6 +34,8 @@ export function Header({
   settings,
   hasAnyDatasetLoaded,
   allMuted = false,
+  liveSafeLock = false,
+  onToggleLiveSafeLock,
   onToggleMuteAll,
   onUploadLogo,
   onOpenDataManager,
@@ -133,6 +137,31 @@ export function Header({
 
       {/* Zona 3: Acciones sobrias + botón principal Proyector en dorado */}
       <div className="flex items-center gap-2.5 shrink-0">
+        {onToggleLiveSafeLock && (
+          <button
+            type="button"
+            onClick={onToggleLiveSafeLock}
+            title={
+              liveSafeLock
+                ? 'Seguro en Vivo ACTIVO: bloquea borrados accidentales durante el culto'
+                : 'Activar Seguro en Vivo para bloquear acciones destructivas'
+            }
+            aria-label={liveSafeLock ? 'Desactivar Seguro en Vivo' : 'Activar Seguro en Vivo'}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-2 font-[family-name:var(--font-mono)] text-[11px] uppercase tracking-[0.12em] rounded-[2px] border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              liveSafeLock
+                ? 'text-amber-200 bg-amber-950/70 border-amber-400/70 hover:bg-amber-900/70'
+                : 'text-[#828795] bg-[#191c24] border-[rgba(245,246,248,0.08)] hover:border-[#d4af37]/60 hover:text-[#d4af37]'
+            }`}
+          >
+            {liveSafeLock ? (
+              <Lock className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+            ) : (
+              <Unlock className="w-3.5 h-3.5 shrink-0" />
+            )}
+            <span className="hidden 2xl:inline">{liveSafeLock ? 'Seguro' : 'Libre'}</span>
+          </button>
+        )}
+
         {onToggleMuteAll && (
           <button
             type="button"

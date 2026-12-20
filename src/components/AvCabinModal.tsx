@@ -51,7 +51,7 @@ export function AvCabinModal({ isOpen, onClose }: AvCabinModalProps) {
                 Modo Cabina AV / Diagnóstico de Operador
               </h3>
               <p className="font-[family-name:var(--font-mono)] text-[10px] text-[#d4af37] tracking-[0.14em] uppercase">
-                Tabernáculo Fe Viva · Protocolo Interno AV
+                Tabernáculo Fe Viva · Proyektor v4.0.2 · Protocolo Interno AV
               </p>
             </div>
           </div>
