@@ -81,9 +81,9 @@ if not defined NODE_EXE (
 for /f "delims=" %%V in ('"!NODE_EXE!" -v 2^>nul') do set "NODE_VER=%%V"
 echo [OK] Runtime Node.js listo: !NODE_VER!
 
-:: 3. Verificar si dist\index.html existe; si no, instalar dependencias y compilar
+:: 3. Verificar si dist\index.html existe (si viene precompilado no requiere npm ni internet)
 if not exist "%APP_DIR%dist\index.html" (
-    echo [INFO] Compilacion local ^(dist/^) no encontrada. Preparando aplicacion...
+    echo [INFO] Compilacion local ^(dist\index.html^) no encontrada. Preparando aplicacion...
 
     if not defined NPM_CMD (
         for /f "delims=" %%N in ('where npm.cmd 2^>nul') do (
@@ -93,22 +93,33 @@ if not exist "%APP_DIR%dist\index.html" (
     if not defined NPM_CMD if exist "%ProgramFiles%\nodejs\npm.cmd" (
         set "NPM_CMD=%ProgramFiles%\nodejs\npm.cmd"
     )
+    if not defined NPM_CMD if exist "%LocalAppData%\Programs\nodejs\npm.cmd" (
+        set "NPM_CMD=%LocalAppData%\Programs\nodejs\npm.cmd"
+    )
 
     if not defined NPM_CMD (
-        echo [ERROR] No se encontro npm.cmd para compilar el proyecto.
+        echo.
+        echo [ERROR] No se encontro npm.cmd para compilar dist\index.html.
+        echo         Instale Node.js LTS o use el instalador precompilado Proyektor_FeViva_Setup_4.0.2.exe.
+        echo.
         pause
         exit /b 1
     )
 
-    if not exist "%APP_DIR%node_modules" (
-        echo [INFO] Instalando dependencias del proyecto...
+    if not exist "%APP_DIR%node_modules\.bin\vite.cmd" (
         if exist "%APP_DIR%package-lock.json" (
+            echo [INFO] Instalando dependencias reproducibles con npm ci...
             call "!NPM_CMD!" ci --no-audit --no-fund
         ) else (
+            echo [INFO] Instalando dependencias limpias con npm install...
             call "!NPM_CMD!" install --no-audit --no-fund
         )
         if errorlevel 1 (
-            echo [ERROR] Fallo la instalacion de dependencias.
+            echo.
+            echo [ERROR] Fallo la instalacion de dependencias npm ^(posible conflicto de lockfile o falta de red^).
+            echo         Si actualizo desde una version previa, borre las carpetas "node_modules" y el archivo
+            echo         "package-lock.json", y vuelva a ejecutar Iniciar_Proyektor.bat.
+            echo.
             pause
             exit /b 1
         )
@@ -117,10 +128,21 @@ if not exist "%APP_DIR%dist\index.html" (
     echo [INFO] Compilando Proyektor_FeViva v4.0.2...
     call "!NPM_CMD!" run build
     if errorlevel 1 (
-        echo [ERROR] Fallo la compilacion del proyecto.
+        echo.
+        echo [ERROR] Fallo la compilacion de produccion ^(npm run build^). Revise los mensajes anteriores.
+        echo.
         pause
         exit /b 1
     )
+    if not exist "%APP_DIR%dist\index.html" (
+        echo.
+        echo [ERROR] La compilacion finalizo pero no se genero dist\index.html.
+        echo.
+        pause
+        exit /b 1
+    )
+) else (
+    echo [OK] Paquete precompilado ^(dist\index.html^) detectado. Inicio directo sin npm.
 )
 
 :: 4. Verificar si ya existe una instancia escuchando en el puerto 3000
