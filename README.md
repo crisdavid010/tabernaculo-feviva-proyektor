@@ -26,10 +26,19 @@ Repositorio oficial: [https://github.com/crisdavid010/tabernaculo-feviva-proyekt
   - Basado en reloj real (`Date.now()`) para no perder precisión en segundo plano, con alertas visuales en amarillo y rojo sincronizadas con el proyector.
 - **Sincronización integral con pantalla externa (`/?mode=projector`)**:
   - Canal en tiempo real `BroadcastChannel` con respaldo en `localStorage` e `IndexedDB`, fondos multimedia, oscurecimiento, modos rápidos (`N` Normal, `C` Limpiar texto, `B` Negro, `L` Logo), Lower Thirds / Chroma para OBS y **Seguro en Vivo**.
+- **Espejo Web en Vivo por Red Local (WebSocket + SSE + QR)**:
+  - Conserva `BroadcastChannel` + `localStorage` para el proyector local del mismo equipo y suma sincronización en red desde el servidor (`server-prod.mjs` / `server.ts`) con **snapshot inicial inmediato** al conectarse nuevos dispositivos.
+  - Rutas dedicadas listas para abrir en celulares, tablets, TVs u OBS dentro de la red Wi-Fi/LAN:
+    - `/live` — Pantalla limpia en vivo (sin menús de operador).
+    - `/stage` — Monitor de retorno en alto contraste (texto actual, siguiente bloque, reloj y cronómetro gigante para músicos y predicador).
+    - `/lower-third` — Franja inferior transparente (alpha) para OBS Browser Source, con variantes opcionales `?bg=chroma-green` y `?bg=chroma-blue`.
+  - Desde el botón **Espejo Red** en la barra superior de la consola puedes ver la IP local del equipo, copiar cada enlace y escanear un **código QR generado localmente sin internet**.
+- **Nota sobre transmisión de video con cámara y audio hacia internet**:
+  - El espejo web sincroniza únicamente el **estado de proyección** (versículos, letras, fondos, avisos y cronómetro) en tu red local. Para transmitir **video con cámara y audio en vivo hacia internet** (YouTube, Facebook Live, etc.), agrega `http://<IP-LOCAL>:3000/lower-third` (o `/live`) como **Browser Source** en **OBS Studio** y transmite desde OBS mediante **RTMP** o **WebRTC**.
 - **Easter Egg — Modo Cabina AV**:
   - Activación discreta sin interrumpir la proyección: `Alt + Shift + A`, escribir `avmode` fuera de campos de texto o hacer **5 clics rápidos** sobre la insignia/logo en la barra superior.
 - **Empaquetado único para Windows (`Proyektor_FeViva_Setup_4.0.2.exe`)**:
-  - Servidor local sin dependencias externas (`server-prod.mjs`), lanzador de escritorio (`Iniciar_Proyektor.bat`), instalador de complementos (`scripts/install-deps.ps1`) y script de Inno Setup (`Proyektor_FeViva.iss`).
+  - Servidor local (`server-prod.mjs` + `server/liveHub.mjs`), lanzador de escritorio (`Iniciar_Proyektor.bat`), instalador de complementos (`scripts/install-deps.ps1`) y script de Inno Setup (`Proyektor_FeViva.iss`).
 
 ---
 

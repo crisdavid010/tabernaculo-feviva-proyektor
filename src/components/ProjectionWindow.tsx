@@ -10,6 +10,10 @@ import {
 } from '../services/customFonts';
 import { getMediaDataUrl, getMediaObjectUrl } from '../services/mediaStore';
 import {
+  createNetworkSubscriber,
+  type NetworkConnectionStatus,
+} from '../services/networkSync';
+import {
   hydrateLiveState,
   isLiveProjectionState,
   LIVE_STATE_STORAGE_KEY,
@@ -19,11 +23,22 @@ import {
 import type {
   CustomFontRecord,
   LiveProjectionState,
+  OutputStyle,
   SlideBackground,
   SlideItem,
 } from '../types';
 import { getEffectiveRemainingSeconds } from '../utils/format';
 import { ProjectionSurface } from './ProjectionSurface';
+
+type LowerThirdBackdrop = 'transparent' | 'chroma-green' | 'chroma-blue';
+
+function parseLowerThirdBackdrop(): LowerThirdBackdrop {
+  if (typeof window === 'undefined') return 'transparent';
+  const bg = new URLSearchParams(window.location.search).get('bg');
+  if (bg === 'chroma-green' || bg === 'green') return 'chroma-green';
+  if (bg === 'chroma-blue' || bg === 'blue') return 'chroma-blue';
+  return 'transparent';
+}
 
 interface ProjectionWindowProps {
   /** Si se abre como overlay dentro de la misma pestaña (fallback cuando el navegador bloquea popups) */
@@ -31,6 +46,8 @@ interface ProjectionWindowProps {
   onExitInline?: () => void;
   /** Estado directo cuando corre en modo inline dentro de la misma pestaña */
   directPayload?: LiveProjectionState | null;
+  /** Ruta dedicada: pantalla limpia (/live) o franja inferior OBS (/lower-third) */
+  routeMode?: 'live' | 'lower-third';
 }
 
 function resolveBgWithCache(
@@ -107,7 +124,13 @@ export function ProjectionWindow({
   inlineMode = false,
   onExitInline,
   directPayload = null,
+  routeMode = 'live',
 }: ProjectionWindowProps) {
+  const isLowerThirdRoute = routeMode === 'lower-third';
+  const [lowerThirdBg, setLowerThirdBg] = useState<LowerThirdBackdrop>(() =>
+    parseLowerThirdBackdrop()
+  );
+  const [, setNetStatus] = useState<NetworkConnectionStatus>('reconnecting');
   const [liveState, setLiveState] = useState<LiveProjectionState | null>(
     () => directPayload ?? loadLiveStateFromStorage()
   );
@@ -126,6 +149,19 @@ export function ProjectionWindow({
   const containerRef = useRef<HTMLDivElement>(null);
   const lastJsonRef = useRef<string>(liveState ? JSON.stringify(liveState) : '');
   const lastTimestampRef = useRef<number>(liveState?.timestamp ?? 0);
+
+  // Asegurar fondo 100% transparente en html/body cuando /lower-third corre en modo transparente OBS
+  useEffect(() => {
+    if (!isLowerThirdRoute || lowerThirdBg !== 'transparent') return;
+    const prevHtmlBg = document.documentElement.style.backgroundColor;
+    const prevBodyBg = document.body.style.backgroundColor;
+    document.documentElement.style.backgroundColor = 'transparent';
+    document.body.style.backgroundColor = 'transparent';
+    return () => {
+      document.documentElement.style.backgroundColor = prevHtmlBg;
+      document.body.style.backgroundColor = prevBodyBg;
+    };
+  }, [isLowerThirdRoute, lowerThirdBg]);
 
   // Hidratar fuentes locales de cabina (.ttf/.otf/.woff2) al montar la ventana de proyección
   useEffect(() => {
@@ -270,11 +306,13 @@ export function ProjectionWindow({
     };
   }, []);
 
-  // Sincronización garantizada hacia la ventana externa
+  // Sincronización garantizada hacia la ventana externa (Local BroadcastChannel/storage + Red WS/SSE)
   useEffect(() => {
     if (inlineMode) return;
 
-    document.title = 'Proyección — Tabernáculo Fe Viva';
+    document.title = isLowerThirdRoute
+      ? 'Lower Third OBS — Tabernáculo Fe Viva'
+      : 'Proyección En Vivo — Tabernáculo Fe Viva';
 
     // Diagnóstico inicial si ya había estado cargado en localStorage
     const initial = loadLiveStateFromStorage();
@@ -282,8 +320,13 @@ export function ProjectionWindow({
       lastJsonRef.current = JSON.stringify(initial);
       lastTimestampRef.current = initial.timestamp ?? 0;
       setLiveState(initial);
-      console.log('[Proyector]', initial);
     }
+
+    // Canal en red en tiempo real (Snapshot HTTP inicial + WebSocket /ws/live + SSE fallback)
+    const netSub = createNetworkSubscriber({
+      onState: (remoteState) => applyIncomingState(remoteState, 'channel'),
+      onStatusChange: setNetStatus,
+    });
 
     const channel: BroadcastChannel | null =
       typeof window.BroadcastChannel !== 'undefined'
@@ -477,6 +520,7 @@ export function ProjectionWindow({
     }, 600);
 
     return () => {
+      netSub.destroy();
       window.clearInterval(pollId);
       window.clearTimeout(retry1);
       window.clearTimeout(retry2);
@@ -492,7 +536,7 @@ export function ProjectionWindow({
         // Ignorar
       }
     };
-  }, [inlineMode, applyIncomingState, cacheMediaUrl]);
+  }, [inlineMode, isLowerThirdRoute, applyIncomingState, cacheMediaUrl]);
 
   // Asegurar carga del medio o fuente local si el estado inicial ya traía referencias guardadas
   useEffect(() => {
@@ -604,11 +648,27 @@ export function ProjectionWindow({
     : undefined;
   const remaining = activeState ? getEffectiveRemainingSeconds(activeState.timer, nowMs) : 0;
 
+  const effectiveOutputStyle: OutputStyle = isLowerThirdRoute
+    ? lowerThirdBg === 'chroma-green'
+      ? 'chroma-green'
+      : lowerThirdBg === 'chroma-blue'
+        ? 'chroma-blue'
+        : 'lower-third'
+    : (activeState?.outputStyle ?? 'standard');
+  const useTransparentBackdrop = isLowerThirdRoute && lowerThirdBg === 'transparent';
+  const containerBgClass = useTransparentBackdrop
+    ? 'bg-transparent'
+    : isLowerThirdRoute && lowerThirdBg === 'chroma-green'
+      ? 'bg-[#00FF00]'
+      : isLowerThirdRoute && lowerThirdBg === 'chroma-blue'
+        ? 'bg-[#0000FF]'
+        : 'bg-[#0A192F]';
+
   return (
     <div
       ref={containerRef}
       onDoubleClick={toggleFullscreen}
-      className="fixed inset-0 z-50 bg-[#0A192F] overflow-hidden cursor-none"
+      className={`fixed inset-0 z-50 ${containerBgClass} overflow-hidden cursor-none`}
       style={{ cursor: showControls ? 'default' : 'none' }}
     >
       {activeState ? (
@@ -616,7 +676,8 @@ export function ProjectionWindow({
           slide={effectiveSlide}
           background={effectiveBackground}
           mode={activeState.displayMode}
-          outputStyle={activeState.outputStyle ?? 'standard'}
+          outputStyle={effectiveOutputStyle}
+          transparentBackdrop={useTransparentBackdrop}
           logoBackground={effectiveLogoBackground}
           settings={activeState.settings ?? DEFAULT_SETTINGS}
           ticker={effectiveTicker}
@@ -634,9 +695,11 @@ export function ProjectionWindow({
           fontsVersion={fontsVersion}
           fillViewport
         />
+      ) : useTransparentBackdrop ? (
+        <div className="w-full h-full bg-transparent" />
       ) : (
-        <div className="w-full h-full flex flex-col items-center justify-center bg-[#0A192F] text-center px-8">
-          <p className="text-lg font-medium text-[#F3D06B]/85 tracking-wide">
+        <div className={`w-full h-full flex flex-col items-center justify-center ${containerBgClass} text-center px-8`}>
+          <p className="text-lg font-medium text-[#F3D06B]/85 tracking-wide drop-shadow">
             Esperando proyección en vivo…
           </p>
         </div>
@@ -644,10 +707,35 @@ export function ProjectionWindow({
 
       {/* Controles flotantes discretos que se ocultan solos */}
       <div
-        className={`fixed top-4 right-4 z-50 flex items-center gap-2 transition-opacity duration-200 ${
+        className={`fixed top-4 right-4 z-50 flex flex-wrap items-center gap-2 transition-opacity duration-200 ${
           showControls ? 'opacity-100' : 'opacity-0 pointer-events-none'
         }`}
       >
+        {isLowerThirdRoute && (
+          <div className="inline-flex items-center rounded-lg overflow-hidden border border-[#D4AF37]/40 bg-[#071222]/90 backdrop-blur-sm">
+            {(
+              [
+                { id: 'transparent', label: 'Transparente' },
+                { id: 'chroma-green', label: 'Croma Verde' },
+                { id: 'chroma-blue', label: 'Croma Azul' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setLowerThirdBg(opt.id)}
+                className={`px-2.5 py-2 text-[11px] font-medium transition-colors cursor-pointer ${
+                  lowerThirdBg === opt.id
+                    ? 'bg-[#D4AF37] text-[#071222] font-bold'
+                    : 'text-white/85 hover:bg-white/10'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        )}
+
         <button
           type="button"
           onClick={toggleFullscreen}

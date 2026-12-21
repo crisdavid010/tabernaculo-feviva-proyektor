@@ -55,8 +55,10 @@ Source: "datos_maestros\*"; DestDir: "{app}\datos_maestros"; Flags: ignoreversio
 ; Runtime portable de Node.js (empaquetado automáticamente por CI o compilación local opcional)
 Source: "runtime\*"; DestDir: "{app}\runtime"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
 
-; Servidor local de producción, lanzador de escritorio y script de complementos
+; Servidor local de producción, hub de espejo en red, lanzador de escritorio y script de complementos
 Source: "server-prod.mjs"; DestDir: "{app}"; Flags: ignoreversion
+Source: "server.ts"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "server\*"; DestDir: "{app}\server"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "Iniciar_Proyektor.bat"; DestDir: "{app}"; Flags: ignoreversion
 Source: "scripts\install-deps.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
 

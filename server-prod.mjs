@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 /**
- * Proyektor_FeViva v4.0.2 — Servidor de producción local sin dependencias externas
- * Sirve la compilación en ./dist y los catálogos JSON maestros (rv1960.json, cancioneros_fe_viva.json)
- * escuchando en http://0.0.0.0:3000 (configurable con la variable PORT).
+ * Proyektor_FeViva v4.0.2 — Servidor de producción local con Espejo Web en Red (WS + SSE)
+ * Sirve dist/, los JSON maestros (rv1960.json, cancioneros_fe_viva.json) y sincroniza
+ * el estado en vivo hacia /live, /stage y /lower-third en http://0.0.0.0:3000.
+ * Funciona con WebSocket (si 'ws' está disponible) y siempre con SSE + HTTP sin dependencias externas.
  */
 
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import os from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { createLiveHub, MAX_PAYLOAD_BYTES, readJsonBody } from './server/liveHub.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -57,8 +58,8 @@ const MASTER_JSON_FILES = new Set([
 ]);
 
 function isSafeChild(baseDir, targetPath) {
-  const rel = path.relative(baseDir, targetPath);
-  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+  const boundary = baseDir.endsWith(path.sep) ? baseDir : `${baseDir}${path.sep}`;
+  return targetPath.startsWith(boundary);
 }
 
 function resolveExistingFile(baseDir, relativePath) {
@@ -90,6 +91,17 @@ function findMasterJson(urlPath) {
   return null;
 }
 
+function sendJson(req, res, statusCode, payload) {
+  const body = JSON.stringify(payload);
+  res.writeHead(statusCode, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'Content-Length': Buffer.byteLength(body),
+    'X-Content-Type-Options': 'nosniff',
+  });
+  res.end(req.method === 'HEAD' ? undefined : body);
+}
+
 function sendFile(req, res, filePath, stat, cacheControl) {
   const ext = path.extname(filePath).toLowerCase();
   const contentType = MIME_TYPES[ext] || 'application/octet-stream';
@@ -116,33 +128,15 @@ function sendFile(req, res, filePath, stat, cacheControl) {
   stream.pipe(res);
 }
 
-function getLanUrls(port) {
-  const interfaces = os.networkInterfaces();
-  const urls = [];
-  for (const entries of Object.values(interfaces)) {
-    if (!entries) continue;
-    for (const info of entries) {
-      if (info.family === 'IPv4' && !info.internal) {
-        urls.push(`http://${info.address}:${port}`);
-      }
-    }
-  }
-  return urls;
-}
-
 if (!fs.existsSync(path.join(DIST_DIR, 'index.html'))) {
   console.error('\n[Proyektor_FeViva] ERROR: No se encontró dist/index.html.');
   console.error('Ejecute "npm run build" antes de iniciar server-prod.mjs.\n');
   process.exit(1);
 }
 
-const server = http.createServer((req, res) => {
-  if (req.method !== 'GET' && req.method !== 'HEAD') {
-    res.writeHead(405, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ error: 'Método no permitido' }));
-    return;
-  }
+const hub = createLiveHub();
 
+const server = http.createServer(async (req, res) => {
   let pathname = '/';
   try {
     const parsed = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
@@ -153,20 +147,51 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // Endpoint de estado para el lanzador de escritorio
+  // API de sincronización en red
+  if (pathname === '/api/live/state' && req.method === 'POST') {
+    try {
+      const body = await readJsonBody(req, MAX_PAYLOAD_BYTES);
+      const result = hub.publishState(body);
+      if (!result.ok) {
+        sendJson(req, res, result.error === 'PAYLOAD_TOO_LARGE' ? 413 : 400, result);
+        return;
+      }
+      sendJson(req, res, 200, result);
+    } catch (err) {
+      const status = err && typeof err.statusCode === 'number' ? err.statusCode : 400;
+      sendJson(req, res, status, { ok: false, error: err?.message || 'BAD_REQUEST' });
+    }
+    return;
+  }
+
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    sendJson(req, res, 405, { error: 'Método no permitido' });
+    return;
+  }
+
   if (pathname === '/api/health') {
-    const body = JSON.stringify({
+    sendJson(req, res, 200, {
       ok: true,
       app: 'Proyektor_FeViva',
       version: APP_VERSION,
       distReady: true,
+      clients: hub.getViewerCount(),
     });
-    res.writeHead(200, {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store',
-      'Content-Length': Buffer.byteLength(body),
-    });
-    res.end(req.method === 'HEAD' ? undefined : body);
+    return;
+  }
+
+  if (pathname === '/api/network-info') {
+    sendJson(req, res, 200, hub.getNetworkInfo(PORT));
+    return;
+  }
+
+  if (pathname === '/api/live/state') {
+    sendJson(req, res, 200, hub.getSnapshotEnvelope());
+    return;
+  }
+
+  if (pathname === '/api/live/stream') {
+    hub.handleSse(req, res);
     return;
   }
 
@@ -189,7 +214,7 @@ const server = http.createServer((req, res) => {
       return;
     }
 
-    // 3. Respaldo en public/ (p. ej. fondos o JSON añadidos después del build)
+    // 3. Respaldo en public/ (fondos o JSON añadidos después del build)
     const publicHit = resolveExistingFile(PUBLIC_DIR, pathname);
     if (publicHit) {
       sendFile(req, res, publicHit.filePath, publicHit.stat, 'no-cache');
@@ -205,7 +230,7 @@ const server = http.createServer((req, res) => {
     }
   }
 
-  // 4. Fallback SPA -> dist/index.html
+  // 4. Fallback SPA -> dist/index.html (incluye /live, /stage, /lower-third)
   const indexPath = path.join(DIST_DIR, 'index.html');
   try {
     const stat = fs.statSync(indexPath);
@@ -215,6 +240,19 @@ const server = http.createServer((req, res) => {
     res.end('No se pudo cargar dist/index.html');
   }
 });
+
+// Adjuntar WebSocket (/ws/live) automáticamente si 'ws' está presente; SSE siempre queda activo
+let wsAttached = false;
+try {
+  const wsMod = await import('ws');
+  const WebSocketServerCtor = wsMod.WebSocketServer || wsMod.default?.Server;
+  if (WebSocketServerCtor) {
+    hub.attachWebSocketServer(server, WebSocketServerCtor);
+    wsAttached = true;
+  }
+} catch {
+  // Instalación compacta sin node_modules: SSE (/api/live/stream) + POST /api/live/state continúan activos
+}
 
 server.on('error', (err) => {
   if (err && err.code === 'EADDRINUSE') {
@@ -227,16 +265,16 @@ server.on('error', (err) => {
 });
 
 server.listen(PORT, HOST, () => {
-  const lanUrls = getLanUrls(PORT);
+  const net = hub.getNetworkInfo(PORT);
   console.log('');
   console.log('==============================================================');
   console.log(`   PROYEKTOR_FEVIVA v${APP_VERSION} — TABERNACULO FE VIVA`);
   console.log('==============================================================');
   console.log(`   Consola Local : http://localhost:${PORT}`);
-  console.log(`   Proyector     : http://localhost:${PORT}/?mode=projector`);
-  for (const url of lanUrls) {
-    console.log(`   Red Local LAN : ${url}`);
-  }
+  console.log(`   Espejo /live  : ${net.urls.live}`);
+  console.log(`   Retorno /stage: ${net.urls.stage}`);
+  console.log(`   OBS Lower 3rd : ${net.urls.lowerThird}`);
+  console.log(`   Transporte    : ${wsAttached ? 'WebSocket + SSE' : 'SSE + HTTP'}`);
   console.log('--------------------------------------------------------------');
   console.log('   Mantenga esta ventana abierta durante el servicio.');
   console.log('   Presione Ctrl + C para detener el servidor.');

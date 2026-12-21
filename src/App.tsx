@@ -14,11 +14,13 @@ import { DataManagerModal } from './components/DataManagerModal';
 import { Header } from './components/Header';
 import { LibrarySidebar } from './components/LibrarySidebar';
 import { MediaManagerView } from './components/MediaManagerView';
+import { NetworkMirrorModal } from './components/NetworkMirrorModal';
 import { ProjectionWindow } from './components/ProjectionWindow';
 import { SettingsView } from './components/SettingsView';
 import { SlideEditorView } from './components/SlideEditorView';
 import { SlideGrid } from './components/SlideGrid';
 import { SongbooksView } from './components/SongbooksView';
+import { StageMonitorWindow } from './components/StageMonitorWindow';
 import { getProjectionFontMeta } from './config/projectionFonts';
 import { DEFAULT_EAGLE_LOGO_URL, PRESET_BACKGROUNDS } from './data/presets';
 import { fetchPublicRv1960, RV1960_SAMPLE } from './data/rv1960Sample';
@@ -51,6 +53,10 @@ import {
   readImageAsDataUrl,
   savePersistedState,
 } from './services/storage';
+import {
+  createNetworkPublisher,
+  type NetworkPublisher,
+} from './services/networkSync';
 import {
   createSyncTransport,
   saveLiveStateToStorage,
@@ -211,16 +217,49 @@ const MOBILE_TABS: { id: AppTab; label: string }[] = [
   { id: 'settings', label: 'Ajustes' },
 ];
 
-export default function App() {
-  // Detectar si esta instancia es la ventana secundaria limpia de proyección
-  const isProjectionRoute = useMemo(() => {
-    if (typeof window === 'undefined') return false;
-    const params = new URLSearchParams(window.location.search);
-    return params.get('view') === 'projection';
-  }, []);
+type MirrorViewRoute = 'console' | 'live' | 'stage' | 'lower-third';
 
-  if (isProjectionRoute) {
-    return <ProjectionWindow />;
+function detectMirrorRoute(): MirrorViewRoute {
+  if (typeof window === 'undefined') return 'console';
+  const pathname = window.location.pathname.replace(/\/+$/, '').toLowerCase();
+  const params = new URLSearchParams(window.location.search);
+  const viewParam = params.get('view')?.toLowerCase();
+  const modeParam = params.get('mode')?.toLowerCase();
+
+  if (pathname === '/stage' || viewParam === 'stage' || modeParam === 'stage') {
+    return 'stage';
+  }
+  if (
+    pathname === '/lower-third' ||
+    viewParam === 'lower-third' ||
+    modeParam === 'lower-third'
+  ) {
+    return 'lower-third';
+  }
+  if (
+    pathname === '/live' ||
+    viewParam === 'projection' ||
+    viewParam === 'live' ||
+    modeParam === 'projector' ||
+    modeParam === 'live'
+  ) {
+    return 'live';
+  }
+  return 'console';
+}
+
+export default function App() {
+  // Detectar si esta instancia es una vista espejo (/live, /stage, /lower-third o ?view=projection)
+  const mirrorRoute = useMemo(() => detectMirrorRoute(), []);
+
+  if (mirrorRoute === 'stage') {
+    return <StageMonitorWindow />;
+  }
+  if (mirrorRoute === 'lower-third') {
+    return <ProjectionWindow routeMode="lower-third" />;
+  }
+  if (mirrorRoute === 'live') {
+    return <ProjectionWindow routeMode="live" />;
   }
 
   return <OperatorConsole />;
@@ -237,6 +276,8 @@ function OperatorConsole() {
   const [datasetsHydrated, setDatasetsHydrated] = useState(false);
   const [isLoadingPublicBible, setIsLoadingPublicBible] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  const [isNetworkMirrorOpen, setIsNetworkMirrorOpen] = useState(false);
+  const [mirrorClientsCount, setMirrorClientsCount] = useState(0);
   const [customFonts, setCustomFonts] = useState<CustomFontRecord[]>(() =>
     loadCustomFontRecords()
   );
@@ -298,6 +339,7 @@ function OperatorConsole() {
   const audioElRef = useRef<HTMLAudioElement>(null);
 
   const transportRef = useRef<SyncTransport | null>(null);
+  const networkPubRef = useRef<NetworkPublisher | null>(null);
   const payloadRef = useRef<LiveProjectionState>(liveState);
   const projectionWinRef = useRef<Window | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -406,12 +448,14 @@ function OperatorConsole() {
     (next: LiveProjectionState) => {
       payloadRef.current = next;
       setLiveState(next);
-      // 1. Sincronización inmediata: localStorage('feviva_live_state') + BroadcastChannel('feviva_projector')
+      // 1. Sincronización inmediata local: localStorage('feviva_live_state') + BroadcastChannel('feviva_projector')
       if (transportRef.current) {
         transportRef.current.publishState(next);
       } else {
         saveLiveStateToStorage(next);
       }
+      // 1b. Sincronización en red LAN (WebSocket /ws/live + respaldo HTTP/SSE)
+      networkPubRef.current?.publish(next);
       // 2. Envío directo al popup externo (funciona incluso con Storage Partitioning de Chrome en iframes)
       try {
         const popup = projectionWinRef.current;
@@ -563,12 +607,17 @@ function OperatorConsole() {
     return null;
   }, [nextSlide, nextBackground, livePresentation, externalNextItem, state.rundown]);
 
-  // Inicializar BroadcastChannel('feviva_projector') + storage event + bridge postMessage para popup
+  // Inicializar BroadcastChannel('feviva_projector') + storage event + bridge postMessage + Red WS/SSE
   useEffect(() => {
     const transport = createSyncTransport();
     transportRef.current = transport;
-    // Publicar inmediatamente el liveState inicial al montar la consola
+    const netPub = createNetworkPublisher((clients) => {
+      setMirrorClientsCount(clients);
+    });
+    networkPubRef.current = netPub;
+    // Publicar inmediatamente el liveState inicial local y en el servidor (snapshot inicial)
     transport.publishState(payloadRef.current);
+    netPub.publish(payloadRef.current, true);
 
     const unsubscribe = transport.subscribe((message) => {
       if (message.type === 'REQUEST_STATE' && payloadRef.current) {
@@ -639,6 +688,8 @@ function OperatorConsole() {
       unsubscribe();
       transport.destroy();
       transportRef.current = null;
+      netPub.destroy();
+      networkPubRef.current = null;
     };
   }, [pushMediaDataToProjector, pushCustomFontToProjector]);
 
@@ -2291,11 +2342,13 @@ function OperatorConsole() {
         hasAnyDatasetLoaded={hasAnyDatasetLoaded}
         allMuted={allMuted}
         liveSafeLock={liveSafeLock}
+        mirrorClientsCount={mirrorClientsCount}
         onToggleLiveSafeLock={handleToggleLiveSafeLock}
         onToggleMuteAll={handleToggleMuteAll}
         onUploadLogo={handleUploadLogo}
         onOpenDataManager={() => setDataManagerOpen(true)}
         onOpenProjectionWindow={handleOpenProjectionWindow}
+        onOpenNetworkMirror={() => setIsNetworkMirrorOpen(true)}
         onOpenAvCabin={() => setIsAvCabinOpen(true)}
         onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
       />
@@ -2805,6 +2858,18 @@ function OperatorConsole() {
           handleProjectVerseLive(slide, title);
         }}
         onAddRundownItem={handleAddRundownItem}
+      />
+
+      {/* Espejo Web en Red Local (IP, QR, /live, /stage, /lower-third) */}
+      <NetworkMirrorModal
+        isOpen={isNetworkMirrorOpen}
+        onClose={() => setIsNetworkMirrorOpen(false)}
+        connectedClients={mirrorClientsCount}
+        onForceSyncSnapshot={() => {
+          networkPubRef.current?.publish(payloadRef.current, true);
+          transportRef.current?.publishState(payloadRef.current);
+          showToast('Snapshot en vivo reenviado a los dispositivos espejo');
+        }}
       />
 
       {/* Modo Cabina AV / Easter Egg */}

@@ -1,4 +1,4 @@
-import { Database, ExternalLink, Lock, Search, Unlock, Upload, Volume2, VolumeX } from 'lucide-react';
+import { Database, ExternalLink, Lock, Search, Unlock, Upload, Volume2, VolumeX, Wifi } from 'lucide-react';
 import { useRef } from 'react';
 import { DEFAULT_EAGLE_LOGO_URL } from '../data/presets';
 import type { AppSettings, AppTab } from '../types';
@@ -10,11 +10,13 @@ interface HeaderProps {
   hasAnyDatasetLoaded: boolean;
   allMuted?: boolean;
   liveSafeLock?: boolean;
+  mirrorClientsCount?: number;
   onToggleLiveSafeLock?: () => void;
   onToggleMuteAll?: () => void;
   onUploadLogo: (file: File) => void;
   onOpenDataManager: () => void;
   onOpenProjectionWindow: () => void;
+  onOpenNetworkMirror?: () => void;
   onOpenAvCabin?: () => void;
   onOpenCommandPalette?: () => void;
 }
@@ -35,11 +37,13 @@ export function Header({
   hasAnyDatasetLoaded,
   allMuted = false,
   liveSafeLock = false,
+  mirrorClientsCount = 0,
   onToggleLiveSafeLock,
   onToggleMuteAll,
   onUploadLogo,
   onOpenDataManager,
   onOpenProjectionWindow,
+  onOpenNetworkMirror,
   onOpenAvCabin,
   onOpenCommandPalette,
 }: HeaderProps) {
@@ -210,6 +214,31 @@ export function Header({
           <span className="hidden sm:inline">Datos / JSON</span>
           <span className="sm:hidden">JSON</span>
         </button>
+
+        {onOpenNetworkMirror && (
+          <button
+            type="button"
+            onClick={onOpenNetworkMirror}
+            title="Espejo web en red local (/live, /stage, /lower-third) y código QR"
+            className={`inline-flex items-center gap-1.5 px-3 py-2 font-[family-name:var(--font-mono)] text-[11px] uppercase tracking-[0.12em] rounded-[2px] border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              mirrorClientsCount > 0
+                ? 'text-emerald-200 bg-emerald-950/60 border-emerald-500/50 hover:bg-emerald-900/60'
+                : 'text-[#f5f6f8] bg-[#191c24] border-[rgba(245,246,248,0.08)] hover:border-[#d4af37]/60 hover:text-[#d4af37]'
+            }`}
+          >
+            <Wifi
+              className={`w-3.5 h-3.5 shrink-0 ${
+                mirrorClientsCount > 0 ? 'text-emerald-400' : 'text-[#d4af37]'
+              }`}
+            />
+            <span className="hidden lg:inline">Espejo Red</span>
+            {mirrorClientsCount > 0 && (
+              <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-[2px] bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">
+                {mirrorClientsCount}
+              </span>
+            )}
+          </button>
+        )}
 
         <button
           type="button"

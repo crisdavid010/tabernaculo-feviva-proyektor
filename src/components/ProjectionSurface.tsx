@@ -24,6 +24,8 @@ interface ProjectionSurfaceProps {
   background: SlideBackground;
   mode: ProjectionMode;
   outputStyle?: OutputStyle;
+  /** Fondo 100% transparente para OBS Browser Source (/lower-third) */
+  transparentBackdrop?: boolean;
   logoBackground: SlideBackground;
   settings: AppSettings;
   ticker?: TickerConfig;
@@ -95,6 +97,7 @@ export function ProjectionSurface({
   background,
   mode,
   outputStyle = 'standard',
+  transparentBackdrop = false,
   logoBackground,
   settings,
   ticker,
@@ -129,14 +132,17 @@ export function ProjectionSurface({
   const isContainMedia = mediaKind === 'pdf' || mediaKind === 'image';
   const isProjectedVideo = mediaKind === 'video' && effectiveBackground.type === 'video';
 
-  const isChromaGreen = outputStyle === 'chroma-green';
-  const isChromaBlue = outputStyle === 'chroma-blue';
+  const isChromaGreen = !transparentBackdrop && outputStyle === 'chroma-green';
+  const isChromaBlue = !transparentBackdrop && outputStyle === 'chroma-blue';
   const isChroma = isChromaGreen || isChromaBlue;
   const isLowerThird =
     !isLogoMode &&
     !isContainMedia &&
     !isProjectedVideo &&
-    (isChroma || outputStyle === 'lower-third' || slide?.textPosition === 'lower-third');
+    (transparentBackdrop ||
+      isChroma ||
+      outputStyle === 'lower-third' ||
+      slide?.textPosition === 'lower-third');
 
   const isAutoFit = slide?.autoFit ?? settings.autoFitEnabled ?? true;
   const hasParallel = Boolean(slide?.parallelText?.trim());
@@ -367,19 +373,21 @@ export function ProjectionSurface({
         ? 'text-right items-end'
         : 'text-center items-center';
 
-  const bgStyle: CSSProperties = isBlack
-    ? { backgroundColor: '#000000' }
-    : isChromaGreen
-      ? { backgroundColor: '#00FF00' }
-      : isChromaBlue
-        ? { backgroundColor: '#0000FF' }
-        : mediaKind === 'pdf'
-          ? { backgroundColor: '#FFFFFF' }
-          : effectiveBackground.type === 'color'
-            ? { backgroundColor: effectiveBackground.value }
-            : effectiveBackground.type === 'gradient'
-              ? { backgroundImage: effectiveBackground.value }
-              : { backgroundColor: '#0A192F' };
+  const bgStyle: CSSProperties = transparentBackdrop
+    ? { backgroundColor: 'transparent' }
+    : isBlack
+      ? { backgroundColor: '#000000' }
+      : isChromaGreen
+        ? { backgroundColor: '#00FF00' }
+        : isChromaBlue
+          ? { backgroundColor: '#0000FF' }
+          : mediaKind === 'pdf'
+            ? { backgroundColor: '#FFFFFF' }
+            : effectiveBackground.type === 'color'
+              ? { backgroundColor: effectiveBackground.value }
+              : effectiveBackground.type === 'gradient'
+                ? { backgroundImage: effectiveBackground.value }
+                : { backgroundColor: '#0A192F' };
 
   const tickerDuration = ticker ? getTickerDurationSeconds(ticker.speed) : 22;
   const logoSrc = settings.logoUrl || DEFAULT_EAGLE_LOGO_URL;
@@ -408,8 +416,8 @@ export function ProjectionSurface({
         containerType: 'inline-size',
       }}
     >
-      {/* Fondo de imagen o página PDF / Foto a pantalla completa (omitido en croma) */}
-      {!isBlack && !isChroma && effectiveBackground.type === 'image' && resolvedMediaUrl && (
+      {/* Fondo de imagen o página PDF / Foto a pantalla completa (omitido en croma o transparente OBS) */}
+      {!transparentBackdrop && !isBlack && !isChroma && effectiveBackground.type === 'image' && resolvedMediaUrl && (
         <img
           key={`img-${effectiveBackground.id}-${effectiveBackground.mediaId ?? resolvedMediaUrl.slice(-18)}`}
           src={resolvedMediaUrl}
@@ -423,8 +431,8 @@ export function ProjectionSurface({
         />
       )}
 
-      {/* Fondo de video local o video proyectado en vivo (omitido en croma) */}
-      {!isBlack && !isChroma && effectiveBackground.type === 'video' && resolvedMediaUrl && (
+      {/* Fondo de video local o video proyectado en vivo (omitido en croma o transparente OBS) */}
+      {!transparentBackdrop && !isBlack && !isChroma && effectiveBackground.type === 'video' && resolvedMediaUrl && (
         <video
           ref={videoRef}
           key={`vid-${effectiveBackground.mediaId ?? effectiveBackground.id}`}
@@ -440,8 +448,9 @@ export function ProjectionSurface({
         />
       )}
 
-      {/* Capa oscura para garantizar alto contraste de lectura (omitida en PDF/fotos/videos limpios y croma) */}
-      {!isBlack &&
+      {/* Capa oscura para garantizar alto contraste de lectura (omitida en PDF/fotos/videos limpios, croma y transparente OBS) */}
+      {!transparentBackdrop &&
+        !isBlack &&
         !isChroma &&
         !isContainMedia &&
         !isProjectedVideo &&
