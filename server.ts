@@ -1,7 +1,10 @@
 /**
- * Proyektor_FeViva v4.0.2 — Servidor Express + WebSocket + SSE + Vite (Desarrollo / Full-Stack)
- * Expone el canal de espejo en red en vivo (/ws/live, /api/live/stream, /api/live/state, /api/network-info)
- * y sirve los catálogos maestros (rv1960.json, cancioneros_fe_viva.json) en el puerto 3000.
+ * Proyektor_FeViva v4.0.2 — Servidor Express + WebSocket + SSE + Catálogos Maestros (Desarrollo)
+ * Escucha en 0.0.0.0:3000 y expone:
+ * - /ws/live (WebSocket bidireccional con snapshot inicial, comandos /remote y CATALOG_UPDATED)
+ * - /api/catalog/meta, /api/catalog/biblia (GET/POST), /api/catalog/cancioneros (GET/POST)
+ * - /api/live/state (GET/POST), /api/live/stream (SSE), /api/live/command (POST), /api/remote-config (GET/POST)
+ * - /api/network-info, /api/health
  */
 
 import express from 'express';
@@ -11,7 +14,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer as createViteServer } from 'vite';
 import { WebSocketServer } from 'ws';
-import { createLiveHub, MAX_PAYLOAD_BYTES } from './server/liveHub.mjs';
+import {
+  createCatalogStore,
+  createLiveHub,
+  MAX_CATALOG_BYTES,
+  MAX_PAYLOAD_BYTES,
+} from './server/liveHub.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -45,7 +53,7 @@ function findMasterJson(urlPath: string): string | null {
   const isDatosRoute = urlPath.startsWith('/datos_maestros/') && baseName.endsWith('.json');
   if (!isKnown && !isDatosRoute) return null;
 
-  for (const dir of [PUBLIC_DIR, DATA_DIR, DIST_DIR, __dirname]) {
+  for (const dir of [DATA_DIR, PUBLIC_DIR, DIST_DIR, __dirname]) {
     const found = resolveConfinedFile(dir, baseName);
     if (found) return found;
   }
@@ -55,15 +63,18 @@ function findMasterJson(urlPath: string): string | null {
 async function startServer() {
   const app = express();
   const httpServer = http.createServer(app);
-  const hub = createLiveHub();
+  const catalogStore = createCatalogStore(__dirname);
+  const hub = createLiveHub({ catalogStore });
 
-  // Adjuntar WebSocket (/ws/live) al mismo servidor HTTP del puerto 3000
+  // Adjuntar WebSocket (/ws/live) en el puerto 3000
   hub.attachWebSocketServer(httpServer, WebSocketServer);
 
   app.disable('x-powered-by');
-  app.use('/api/live/state', express.json({ limit: MAX_PAYLOAD_BYTES }));
+  app.use('/api/live', express.json({ limit: MAX_PAYLOAD_BYTES }));
+  app.use('/api/remote-config', express.json({ limit: '64kb' }));
+  app.use('/api/catalog', express.json({ limit: MAX_CATALOG_BYTES }));
 
-  // Estado de salud del servidor
+  // Estado de salud
   app.get('/api/health', (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.json({
@@ -71,39 +82,112 @@ async function startServer() {
       app: 'Proyektor_FeViva',
       version: APP_VERSION,
       wsEnabled: true,
+      remoteControlEnabled: hub.getRemoteControlEnabled(),
       clients: hub.getViewerCount(),
+      catalogMeta: catalogStore.getMeta(),
     });
   });
 
-  // Información de red local (IP LAN y enlaces /live, /stage, /lower-third)
+  // Información de red local (IP LAN, estado de catálogos y URLs /live, /stage, /lower-third, /remote)
   app.get('/api/network-info', (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.json(hub.getNetworkInfo(PORT));
   });
 
-  // Snapshot inicial vía HTTP GET para nuevos clientes
+  // Configuración del interruptor "Permitir control remoto LAN"
+  app.get('/api/remote-config', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true, remoteControlEnabled: hub.getRemoteControlEnabled() });
+  });
+
+  app.post('/api/remote-config', (req, res) => {
+    const enabled = Boolean(req.body?.remoteControlEnabled ?? req.body?.enabled);
+    res.json(hub.setRemoteControlEnabled(enabled));
+  });
+
+  // Snapshot inicial vía HTTP GET
   app.get('/api/live/state', (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.json(hub.getSnapshotEnvelope());
   });
 
-  // Publicación de estado desde la consola de operador (respaldo HTTP junto a WS)
+  // Publicación de estado (y rundown opcional) desde consola PC
   app.post('/api/live/state', (req, res) => {
-    const result = hub.publishState(req.body);
+    const body = req.body;
+    const statePayload = body && typeof body === 'object' && 'payload' in body ? body.payload : body;
+    const result = hub.publishState(statePayload);
     if (!result.ok) {
       const status = result.error === 'PAYLOAD_TOO_LARGE' ? 413 : 400;
+      res.status(status).json(result);
+      return;
+    }
+    if (body && Array.isArray(body.rundown)) {
+      hub.updateRundownSummary(body.rundown);
+    }
+    res.json(result);
+  });
+
+  // Respaldo HTTP para comandos desde /remote (cuando el cliente usa SSE en vez de WS)
+  app.post('/api/live/command', (req, res) => {
+    const result = hub.dispatchRemoteCommand(req.body, 'remote');
+    if (!result.ok) {
+      const status = result.error === 'REMOTE_CONTROL_DISABLED' ? 403 : 400;
       res.status(status).json(result);
       return;
     }
     res.json(result);
   });
 
-  // Stream en tiempo real Server-Sent Events (SSE) para clientes espejo
+  // Stream SSE en tiempo real
   app.get('/api/live/stream', (req, res) => {
     hub.handleSse(req, res);
   });
 
-  // Catálogos maestros JSON (rv1960.json, cancioneros_fe_viva.json)
+  // --- API DE CATÁLOGOS MAESTROS (datos_maestros/) ---
+  app.get('/api/catalog/meta', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(catalogStore.getMeta());
+  });
+
+  app.get('/api/catalog/biblia', (req, res) => {
+    catalogStore.sendCatalogFile('biblia', req, res);
+  });
+
+  app.get('/api/catalog/cancioneros', (req, res) => {
+    catalogStore.sendCatalogFile('cancioneros', req, res);
+  });
+
+  app.post('/api/catalog/biblia', (req, res) => {
+    try {
+      const result = catalogStore.saveCatalog('biblia', req.body);
+      if (!result.ok) {
+        const status = result.error === 'CATALOG_TOO_LARGE' ? 413 : 400;
+        res.status(status).json(result);
+        return;
+      }
+      hub.broadcastCatalogUpdated('biblia', result.meta);
+      res.json(result);
+    } catch {
+      res.status(500).json({ ok: false, error: 'CATALOG_WRITE_ERROR' });
+    }
+  });
+
+  app.post('/api/catalog/cancioneros', (req, res) => {
+    try {
+      const result = catalogStore.saveCatalog('cancioneros', req.body);
+      if (!result.ok) {
+        const status = result.error === 'CATALOG_TOO_LARGE' ? 413 : 400;
+        res.status(status).json(result);
+        return;
+      }
+      hub.broadcastCatalogUpdated('cancioneros', result.meta);
+      res.json(result);
+    } catch {
+      res.status(500).json({ ok: false, error: 'CATALOG_WRITE_ERROR' });
+    }
+  });
+
+  // Rutas directas heredadas para JSON maestros
   app.get(['/rv1960.json', '/cancioneros_fe_viva.json', '/datos_maestros/:file'], (req, res, next) => {
     const found = findMasterJson(req.path);
     if (!found) {
@@ -136,7 +220,9 @@ async function startServer() {
   httpServer.listen(PORT, HOST, () => {
     const net = hub.getNetworkInfo(PORT);
     console.log(`[Proyektor_FeViva v${APP_VERSION}] Consola: http://localhost:${PORT}`);
-    console.log(`[Proyektor_FeViva v${APP_VERSION}] Espejo LAN: ${net.urls.live} | ${net.urls.stage} | ${net.urls.lowerThird}`);
+    console.log(
+      `[Proyektor_FeViva v${APP_VERSION}] LAN: ${net.urls.live} | ${net.urls.stage} | ${net.urls.lowerThird} | ${net.urls.remote}`
+    );
   });
 }
 

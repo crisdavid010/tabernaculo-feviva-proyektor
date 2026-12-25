@@ -16,6 +16,7 @@ import { LibrarySidebar } from './components/LibrarySidebar';
 import { MediaManagerView } from './components/MediaManagerView';
 import { NetworkMirrorModal } from './components/NetworkMirrorModal';
 import { ProjectionWindow } from './components/ProjectionWindow';
+import { RemoteControlView } from './components/RemoteControlView';
 import { SettingsView } from './components/SettingsView';
 import { SlideEditorView } from './components/SlideEditorView';
 import { SlideGrid } from './components/SlideGrid';
@@ -55,13 +56,20 @@ import {
 } from './services/storage';
 import {
   createNetworkPublisher,
+  toRundownSummary,
   type NetworkPublisher,
+  type RemoteCommand,
 } from './services/networkSync';
 import {
   createSyncTransport,
   saveLiveStateToStorage,
   type SyncTransport,
 } from './services/syncChannel';
+import {
+  syncCatalogsFromServer,
+  uploadCatalogToServer,
+  type CatalogMeta,
+} from './utils/catalogSync';
 import type {
   AppSettings,
   AppTab,
@@ -217,7 +225,7 @@ const MOBILE_TABS: { id: AppTab; label: string }[] = [
   { id: 'settings', label: 'Ajustes' },
 ];
 
-type MirrorViewRoute = 'console' | 'live' | 'stage' | 'lower-third';
+type MirrorViewRoute = 'console' | 'live' | 'stage' | 'lower-third' | 'remote';
 
 function detectMirrorRoute(): MirrorViewRoute {
   if (typeof window === 'undefined') return 'console';
@@ -226,6 +234,9 @@ function detectMirrorRoute(): MirrorViewRoute {
   const viewParam = params.get('view')?.toLowerCase();
   const modeParam = params.get('mode')?.toLowerCase();
 
+  if (pathname === '/remote' || viewParam === 'remote' || modeParam === 'remote') {
+    return 'remote';
+  }
   if (pathname === '/stage' || viewParam === 'stage' || modeParam === 'stage') {
     return 'stage';
   }
@@ -249,9 +260,12 @@ function detectMirrorRoute(): MirrorViewRoute {
 }
 
 export default function App() {
-  // Detectar si esta instancia es una vista espejo (/live, /stage, /lower-third o ?view=projection)
+  // Detectar si esta instancia es una vista espejo (/live, /stage, /lower-third, /remote o ?view=projection)
   const mirrorRoute = useMemo(() => detectMirrorRoute(), []);
 
+  if (mirrorRoute === 'remote') {
+    return <RemoteControlView />;
+  }
   if (mirrorRoute === 'stage') {
     return <StageMonitorWindow />;
   }
@@ -278,6 +292,8 @@ function OperatorConsole() {
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [isNetworkMirrorOpen, setIsNetworkMirrorOpen] = useState(false);
   const [mirrorClientsCount, setMirrorClientsCount] = useState(0);
+  const [remoteControlEnabled, setRemoteControlEnabled] = useState(true);
+  const [catalogMeta, setCatalogMeta] = useState<CatalogMeta | null>(null);
   const [customFonts, setCustomFonts] = useState<CustomFontRecord[]>(() =>
     loadCustomFontRecords()
   );
@@ -340,6 +356,7 @@ function OperatorConsole() {
 
   const transportRef = useRef<SyncTransport | null>(null);
   const networkPubRef = useRef<NetworkPublisher | null>(null);
+  const remoteCommandRef = useRef<(cmd: RemoteCommand) => void>(() => undefined);
   const payloadRef = useRef<LiveProjectionState>(liveState);
   const projectionWinRef = useRef<Window | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -490,14 +507,39 @@ function OperatorConsole() {
     toastTimerRef.current = window.setTimeout(() => setToast(null), 3200);
   }, []);
 
-  // Restaurar Biblia RV1960 y Cancioneros guardados en localStorage / IndexedDB
+  // Restaurar Biblia RV1960 y Cancioneros desde almacenamiento local + sincronización inteligente con servidor LAN
   useEffect(() => {
     let cancelled = false;
     Promise.all([loadBibleDatasetHybrid(), loadSongbookDatasetHybrid()])
-      .then(([loadedBible, loadedSongbooks]) => {
+      .then(async ([loadedBible, loadedSongbooks]) => {
         if (cancelled) return;
         if (loadedBible) setBible(loadedBible);
         if (loadedSongbooks) setSongbooks(loadedSongbooks);
+
+        const synced = await syncCatalogsFromServer();
+        if (cancelled) return;
+        if (synced.meta) setCatalogMeta(synced.meta);
+
+        if (synced.bible && (synced.bibleDownloaded || !loadedBible)) {
+          const stored = await saveBibleDatasetHybrid(synced.bible);
+          if (!cancelled) setBible(stored);
+        } else if (loadedBible && !loadedBible.isSample && synced.meta && !synced.meta.bibleAvailable) {
+          const up = await uploadCatalogToServer('biblia', loadedBible);
+          if (!cancelled && up.meta) setCatalogMeta(up.meta);
+        }
+
+        if (synced.songbooks && (synced.songsDownloaded || !loadedSongbooks)) {
+          const stored = await saveSongbookDatasetHybrid(synced.songbooks);
+          if (!cancelled) setSongbooks(stored);
+        } else if (
+          loadedSongbooks &&
+          !loadedSongbooks.isSample &&
+          synced.meta &&
+          !synced.meta.songsAvailable
+        ) {
+          const up = await uploadCatalogToServer('cancioneros', loadedSongbooks);
+          if (!cancelled && up.meta) setCatalogMeta(up.meta);
+        }
       })
       .finally(() => {
         if (!cancelled) setDatasetsHydrated(true);
@@ -607,12 +649,34 @@ function OperatorConsole() {
     return null;
   }, [nextSlide, nextBackground, livePresentation, externalNextItem, state.rundown]);
 
-  // Inicializar BroadcastChannel('feviva_projector') + storage event + bridge postMessage + Red WS/SSE
+  // Inicializar BroadcastChannel('feviva_projector') + storage event + bridge postMessage + Red WS/SSE bidireccional
   useEffect(() => {
     const transport = createSyncTransport();
     transportRef.current = transport;
-    const netPub = createNetworkPublisher((clients) => {
-      setMirrorClientsCount(clients);
+    const netPub = createNetworkPublisher({
+      onPresenceChange: (info) => {
+        setMirrorClientsCount(info.clients);
+        setRemoteControlEnabled(info.remoteControlEnabled);
+      },
+      onRemoteConfigChange: (enabled) => {
+        setRemoteControlEnabled(enabled);
+      },
+      onRemoteCommand: (cmd) => {
+        remoteCommandRef.current(cmd);
+      },
+      onCatalogUpdated: (catalog, meta) => {
+        if (meta) setCatalogMeta(meta);
+        void syncCatalogsFromServer({ only: catalog }).then(async (res) => {
+          if (res.meta) setCatalogMeta(res.meta);
+          if (catalog === 'biblia' && res.bible) {
+            const stored = await saveBibleDatasetHybrid(res.bible);
+            setBible(stored);
+          } else if (catalog === 'cancioneros' && res.songbooks) {
+            const stored = await saveSongbookDatasetHybrid(res.songbooks);
+            setSongbooks(stored);
+          }
+        });
+      },
     });
     networkPubRef.current = netPub;
     // Publicar inmediatamente el liveState inicial local y en el servidor (snapshot inicial)
@@ -1475,7 +1539,7 @@ function OperatorConsole() {
     });
   };
 
-  // Biblia RV1960 (híbrido localStorage / IndexedDB)
+  // Biblia RV1960 (híbrido localStorage / IndexedDB + sincronización al servidor LAN)
   const handleImportBible = async (dataset: BibleDataset) => {
     const stored = await saveBibleDatasetHybrid(dataset);
     setBible(stored);
@@ -1486,6 +1550,15 @@ function OperatorConsole() {
           ? 'localStorage'
           : 'esta sesión';
     showToast(`Biblia importada (${location}): ${stored.fileName || stored.name}`);
+
+    if (!stored.isSample) {
+      void uploadCatalogToServer('biblia', stored).then((res) => {
+        if (res.ok) {
+          if (res.meta) setCatalogMeta(res.meta);
+          showToast('Biblia sincronizada en servidor LAN (disponible para móviles)');
+        }
+      });
+    }
   };
 
   const handleClearBible = async () => {
@@ -1509,6 +1582,9 @@ function OperatorConsole() {
       });
       setBible(stored);
       showToast(`Biblia cargada desde /rv1960.json (${stored.totalVerses ?? 0} vers.).`);
+      void uploadCatalogToServer('biblia', stored).then((res) => {
+        if (res.ok && res.meta) setCatalogMeta(res.meta);
+      });
       return true;
     } finally {
       setIsLoadingPublicBible(false);
@@ -1526,7 +1602,7 @@ function OperatorConsole() {
     });
   };
 
-  // Cancioneros (híbrido localStorage / IndexedDB)
+  // Cancioneros (híbrido localStorage / IndexedDB + sincronización al servidor LAN)
   const handleImportSongbooks = async (dataset: SongbookDataset) => {
     const stored = await saveSongbookDatasetHybrid(dataset);
     setSongbooks(stored);
@@ -1537,6 +1613,15 @@ function OperatorConsole() {
           ? 'localStorage'
           : 'esta sesión';
     showToast(`Cancioneros importados (${location}): ${stored.totalSongs} canciones.`);
+
+    if (!stored.isSample) {
+      void uploadCatalogToServer('cancioneros', stored).then((res) => {
+        if (res.ok) {
+          if (res.meta) setCatalogMeta(res.meta);
+          showToast('Cancioneros sincronizados en servidor LAN (disponibles para móviles)');
+        }
+      });
+    }
   };
 
   const handleClearSongbooks = async () => {
@@ -1905,6 +1990,293 @@ function OperatorConsole() {
         handleSelectAudio(asset, true);
       } else if (asset.kind === 'pdf') {
         handleProjectPdfPage(asset, item.pdfPageIndex ?? 0);
+      }
+    }
+  };
+
+  // Sincronizar resumen de la cola de servicio hacia el hub LAN para /remote
+  useEffect(() => {
+    networkPubRef.current?.publishRundown(toRundownSummary(state.rundown));
+  }, [state.rundown]);
+
+  // Ejecutor de comandos recibidos desde el control remoto móvil (/remote) vía WebSocket LAN
+  remoteCommandRef.current = (cmd: RemoteCommand) => {
+    switch (cmd.action) {
+      case 'NEXT':
+        handleNextSlide();
+        break;
+      case 'PREV':
+        handlePrevSlide();
+        break;
+      case 'SET_MODE': {
+        const modeMap: Record<string, ProjectionMode> = {
+          N: 'normal',
+          C: 'clear-text',
+          B: 'black',
+          L: 'logo',
+          normal: 'normal',
+          'clear-text': 'clear-text',
+          black: 'black',
+          logo: 'logo',
+        };
+        const target = modeMap[cmd.mode];
+        if (target) {
+          handleSetMode(target);
+        }
+        break;
+      }
+      case 'SET_FONT_SIZE': {
+        const currentSlide = payloadRef.current.slide;
+        const baseSize = currentSlide?.fontSize ?? state.settings.defaultFontSize ?? 52;
+        const computed =
+          typeof cmd.fontSize === 'number'
+            ? cmd.fontSize
+            : baseSize + (typeof cmd.delta === 'number' ? cmd.delta : 0);
+        const clamped = Math.max(24, Math.min(96, Math.round(computed)));
+
+        if (currentSlide) {
+          const updatedSlide: SlideItem = {
+            ...currentSlide,
+            fontSize: clamped,
+            autoFit: false,
+          };
+          commitLiveState({
+            ...payloadRef.current,
+            slide: updatedSlide,
+            settings: {
+              ...payloadRef.current.settings,
+              defaultFontSize: clamped,
+              autoFitEnabled: false,
+            },
+            timestamp: Date.now(),
+          });
+        }
+
+        setState((prev) => ({
+          ...prev,
+          settings: {
+            ...prev.settings,
+            defaultFontSize: clamped,
+            autoFitEnabled: false,
+          },
+          presentations: prev.presentations.map((p) =>
+            p.id !== prev.live.activePresentationId
+              ? p
+              : {
+                  ...p,
+                  slides: p.slides.map((s, idx) =>
+                    idx === prev.live.activeSlideIndex
+                      ? { ...s, fontSize: clamped, autoFit: false }
+                      : s
+                  ),
+                  updatedAt: new Date().toISOString(),
+                }
+          ),
+        }));
+        break;
+      }
+      case 'SET_AUTO_FIT': {
+        const enabled = Boolean(cmd.enabled);
+        const currentSlide = payloadRef.current.slide;
+        if (currentSlide) {
+          commitLiveState({
+            ...payloadRef.current,
+            slide: { ...currentSlide, autoFit: enabled },
+            settings: {
+              ...payloadRef.current.settings,
+              autoFitEnabled: enabled,
+            },
+            timestamp: Date.now(),
+          });
+        }
+        setState((prev) => ({
+          ...prev,
+          settings: {
+            ...prev.settings,
+            autoFitEnabled: enabled,
+          },
+          presentations: prev.presentations.map((p) =>
+            p.id !== prev.live.activePresentationId
+              ? p
+              : {
+                  ...p,
+                  slides: p.slides.map((s, idx) =>
+                    idx === prev.live.activeSlideIndex ? { ...s, autoFit: enabled } : s
+                  ),
+                  updatedAt: new Date().toISOString(),
+                }
+          ),
+        }));
+        break;
+      }
+      case 'SET_FONT_FAMILY': {
+        const fontFamily = cmd.fontFamily;
+        const currentSlide = payloadRef.current.slide;
+        if (currentSlide) {
+          commitLiveState({
+            ...payloadRef.current,
+            slide: { ...currentSlide, fontFamily },
+            settings: {
+              ...payloadRef.current.settings,
+              defaultFontFamily: fontFamily,
+            },
+            timestamp: Date.now(),
+          });
+        }
+        setState((prev) => ({
+          ...prev,
+          settings: {
+            ...prev.settings,
+            defaultFontFamily: fontFamily,
+          },
+          presentations: prev.presentations.map((p) =>
+            p.id !== prev.live.activePresentationId
+              ? p
+              : {
+                  ...p,
+                  slides: p.slides.map((s, idx) =>
+                    idx === prev.live.activeSlideIndex ? { ...s, fontFamily } : s
+                  ),
+                  updatedAt: new Date().toISOString(),
+                }
+          ),
+        }));
+        break;
+      }
+      case 'TRIGGER_TICKER': {
+        handleUpdateTicker({
+          enabled: cmd.enabled,
+          ...(cmd.text !== undefined ? { text: cmd.text } : {}),
+          ...(cmd.speed ? { speed: cmd.speed } : {}),
+          ...(cmd.position ? { position: cmd.position } : {}),
+        });
+        break;
+      }
+      case 'TIMER_ACTION': {
+        if (typeof cmd.showOnProjection === 'boolean') {
+          handleUpdateCountdown({ showOnProjection: cmd.showOnProjection });
+        }
+        if (cmd.timerAction === 'start') {
+          handleStartCountdown();
+        } else if (cmd.timerAction === 'pause') {
+          handlePauseCountdown();
+        } else if (cmd.timerAction === 'reset') {
+          handleResetCountdown(
+            typeof cmd.seconds === 'number' && cmd.seconds > 0 ? cmd.seconds : undefined
+          );
+        } else if (cmd.timerAction === 'add') {
+          handleAdjustCountdown(typeof cmd.seconds === 'number' ? cmd.seconds : 60);
+        }
+        break;
+      }
+      case 'SELECT_VERSE': {
+        const slide: SlideItem = {
+          id: generateId('remote-verse'),
+          label: cmd.reference,
+          subtitle: cmd.subtitle || cmd.reference,
+          text: cmd.text,
+          fontSize: state.settings.defaultFontSize,
+          fontFamily: state.settings.defaultFontFamily,
+          autoFit: state.settings.autoFitEnabled ?? true,
+          align: 'center',
+        };
+        handleProjectVerseLive(slide, cmd.reference);
+        break;
+      }
+      case 'SELECT_SONG_SLIDE': {
+        if (cmd.slides && cmd.slides.length > 0) {
+          const quickId = 'pres-cancionero-en-vivo';
+          const existing = state.presentations.find((p) => p.id === quickId);
+          const builtSlides: SlideItem[] = cmd.slides.map((item, idx) => ({
+            id: `remote-song-${idx}`,
+            label: item.label || `Estrofa ${idx + 1}`,
+            text: item.text,
+            fontSize: state.settings.defaultFontSize,
+            fontFamily: state.settings.defaultFontFamily,
+            autoFit: state.settings.autoFitEnabled ?? true,
+            align: 'center',
+          }));
+          const safeIndex = Math.max(
+            0,
+            Math.min(cmd.slideIndex ?? 0, builtSlides.length - 1)
+          );
+          const targetSlide = builtSlides[safeIndex];
+          const updatedQuick: Presentation = {
+            id: quickId,
+            title: cmd.title,
+            category: 'cancion',
+            author: cmd.author,
+            defaultBackground: existing?.defaultBackground ?? PRESET_BACKGROUNDS[0],
+            slides: builtSlides,
+            updatedAt: new Date().toISOString(),
+          };
+          const nextInSong: NextPreviewInfo | null =
+            safeIndex + 1 < builtSlides.length
+              ? {
+                  kind: 'stanza',
+                  subtitle: cmd.title,
+                  label: builtSlides[safeIndex + 1].label,
+                  text: builtSlides[safeIndex + 1].text,
+                  slide: builtSlides[safeIndex + 1],
+                }
+              : computedNextItem;
+
+          commitLiveState(
+            buildLiveState({
+              presentation: updatedQuick,
+              slideIndex: safeIndex,
+              slide: targetSlide,
+              background: updatedQuick.defaultBackground,
+              displayMode: 'normal',
+              outputStyle: state.live.outputStyle ?? 'standard',
+              logoBackground: state.live.logoBackground,
+              settings: state.settings,
+              ticker: state.ticker,
+              timer: state.countdown,
+              titleOverride: cmd.title,
+              referenceOverride: targetSlide.label,
+              allMuted,
+              nextItem: nextInSong,
+            })
+          );
+
+          setState((prev) => {
+            const hasQuick = prev.presentations.some((p) => p.id === quickId);
+            const presentations = hasQuick
+              ? prev.presentations.map((p) => (p.id === quickId ? updatedQuick : p))
+              : [updatedQuick, ...prev.presentations];
+            return {
+              ...prev,
+              presentations,
+              live: {
+                ...prev.live,
+                activePresentationId: quickId,
+                activeSlideIndex: safeIndex,
+                mode: 'normal',
+              },
+            };
+          });
+          showToast(`Remoto: ${cmd.title} (${targetSlide.label})`);
+        } else {
+          const singleSlide: SlideItem = {
+            id: generateId('remote-song'),
+            label: cmd.label || 'Estrofa',
+            text: cmd.text,
+            fontSize: state.settings.defaultFontSize,
+            fontFamily: state.settings.defaultFontFamily,
+            autoFit: state.settings.autoFitEnabled ?? true,
+            align: 'center',
+          };
+          handleProjectSongSlideLive(singleSlide, cmd.title, cmd.author);
+        }
+        break;
+      }
+      case 'SELECT_RUNDOWN_ITEM': {
+        const targetItem = state.rundown.find((r) => r.id === cmd.itemId);
+        if (targetItem) {
+          handleLaunchRundownItem(targetItem);
+        }
+        break;
       }
     }
   };
@@ -2860,12 +3232,24 @@ function OperatorConsole() {
         onAddRundownItem={handleAddRundownItem}
       />
 
-      {/* Espejo Web en Red Local (IP, QR, /live, /stage, /lower-third) */}
+      {/* Espejo Web y Control Remoto en Red Local (IP, QR, /live, /stage, /lower-third, /remote) */}
       <NetworkMirrorModal
         isOpen={isNetworkMirrorOpen}
         onClose={() => setIsNetworkMirrorOpen(false)}
         connectedClients={mirrorClientsCount}
+        remoteControlEnabled={remoteControlEnabled}
+        onToggleRemoteControl={(enabled) => {
+          setRemoteControlEnabled(enabled);
+          networkPubRef.current?.setRemoteControlEnabled(enabled);
+          showToast(
+            enabled
+              ? 'Control remoto LAN activado (/remote)'
+              : 'Control remoto LAN pausado (solo lectura)'
+          );
+        }}
+        catalogMeta={catalogMeta}
         onForceSyncSnapshot={() => {
+          networkPubRef.current?.publishRundown(toRundownSummary(state.rundown));
           networkPubRef.current?.publish(payloadRef.current, true);
           transportRef.current?.publishState(payloadRef.current);
           showToast('Snapshot en vivo reenviado a los dispositivos espejo');

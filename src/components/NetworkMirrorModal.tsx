@@ -1,12 +1,14 @@
 import {
   Check,
   Copy,
+  Database,
   ExternalLink,
   Info,
   Monitor,
   Radio,
   RefreshCw,
   Send,
+  Smartphone,
   Tv,
   Wifi,
   X,
@@ -14,15 +16,19 @@ import {
 import QRCode from 'qrcode';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { fetchNetworkInfo, type NetworkMirrorInfo } from '../services/networkSync';
+import type { CatalogMeta } from '../utils/catalogSync';
 
 interface NetworkMirrorModalProps {
   isOpen: boolean;
   onClose: () => void;
   connectedClients: number;
+  remoteControlEnabled: boolean;
+  onToggleRemoteControl: (enabled: boolean) => void;
+  catalogMeta?: CatalogMeta | null;
   onForceSyncSnapshot: () => void;
 }
 
-type MirrorRouteKey = 'live' | 'stage' | 'lower-third';
+type MirrorRouteKey = 'live' | 'stage' | 'lower-third' | 'remote';
 type LowerThirdBgMode = 'transparent' | 'chroma-green' | 'chroma-blue';
 
 const ROUTE_OPTIONS: {
@@ -36,35 +42,51 @@ const ROUTE_OPTIONS: {
     key: 'live',
     path: '/live',
     label: 'Pantalla Limpia (/live)',
-    shortDesc: 'Espejo en vivo exacto sin menús de operador',
-    usage: 'Ideal para proyectores secundarios, TVs del salón o tablets en la misma red Wi-Fi.',
+    shortDesc: 'Espejo en vivo sin menús para TV o proyector LAN',
+    usage: 'Ideal para proyectores secundarios, TVs con navegador o tablets en la misma red Wi-Fi.',
   },
   {
     key: 'stage',
     path: '/stage',
     label: 'Monitor de Retorno (/stage)',
-    shortDesc: 'Texto actual, siguiente bloque y cronómetro gigante',
+    shortDesc: 'Bloque actual grande, siguiente y cronómetro',
     usage: 'Diseñado para el altar, músicos, cantores y predicador en celulares, tablets o TV de retorno.',
   },
   {
     key: 'lower-third',
     path: '/lower-third',
     label: 'Franja Inferior OBS (/lower-third)',
-    shortDesc: 'Tercio inferior transparente o croma para transmisión',
+    shortDesc: 'Tercio inferior transparente o croma para OBS',
     usage: 'Agrégala como Browser Source (1920×1080) en OBS Studio sobre tu cámara en vivo.',
   },
+  {
+    key: 'remote',
+    path: '/remote',
+    label: 'Control Remoto Móvil (/remote)',
+    shortDesc: 'Consola táctil segura para celular o tablet',
+    usage: 'Controla Anterior/Siguiente, modos N/C/B/L, fuente, cronómetro y busca en Biblia/Cantos desde el teléfono.',
+  },
 ];
+
+function formatKbMb(bytes: number): string {
+  if (!bytes || bytes <= 0) return '0 KB';
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
 
 export function NetworkMirrorModal({
   isOpen,
   onClose,
   connectedClients,
+  remoteControlEnabled,
+  onToggleRemoteControl,
+  catalogMeta,
   onForceSyncSnapshot,
 }: NetworkMirrorModalProps) {
   const [netInfo, setNetInfo] = useState<NetworkMirrorInfo | null>(null);
   const [loading, setLoading] = useState(false);
   const [selectedBase, setSelectedBase] = useState<string>('');
-  const [selectedRoute, setSelectedRoute] = useState<MirrorRouteKey>('live');
+  const [selectedRoute, setSelectedRoute] = useState<MirrorRouteKey>('remote');
   const [lowerThirdBg, setLowerThirdBg] = useState<LowerThirdBgMode>('transparent');
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -174,7 +196,7 @@ export function NetworkMirrorModal({
       setCopiedKey(key);
       window.setTimeout(() => setCopiedKey((cur) => (cur === key ? null : cur)), 1800);
     } catch {
-      // Fallback silencioso si el navegador restringe portapapeles
+      // Fallback silencioso
     }
   };
 
@@ -188,6 +210,7 @@ export function NetworkMirrorModal({
 
   const activeClients = Math.max(connectedClients, netInfo?.clients ?? 0);
   const currentMeta = ROUTE_OPTIONS.find((r) => r.key === selectedRoute) ?? ROUTE_OPTIONS[0];
+  const effectiveCatalogMeta = catalogMeta ?? netInfo?.catalogMeta ?? null;
 
   return (
     <div
@@ -199,7 +222,7 @@ export function NetworkMirrorModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-3xl max-h-[92vh] flex flex-col bg-[#0e1118] border border-[#d4af37]/45 rounded-[4px] shadow-2xl overflow-hidden text-[#f5f6f8]">
+      <div className="w-full max-w-4xl max-h-[92vh] flex flex-col bg-[#0e1118] border border-[#d4af37]/45 rounded-[4px] shadow-2xl overflow-hidden text-[#f5f6f8]">
         {/* Cabecera */}
         <div className="shrink-0 flex items-center justify-between gap-4 px-5 py-4 bg-[#141824] border-b border-white/10">
           <div className="flex items-center gap-3 min-w-0">
@@ -211,10 +234,10 @@ export function NetworkMirrorModal({
                 id="network-mirror-title"
                 className="font-[family-name:var(--font-display)] text-sm sm:text-base font-bold uppercase tracking-[0.12em] text-[#f5f6f8] truncate"
               >
-                Espejo Web en Vivo (Red Local / OBS)
+                Red Local LAN · Espejos y Control Remoto
               </h2>
               <p className="font-[family-name:var(--font-mono)] text-[11px] text-[#94a3b8]">
-                IP local detectada:{' '}
+                IP local:{' '}
                 <span className="text-[#f3d06b] font-semibold">
                   {netInfo ? `${netInfo.primaryIp}:${netInfo.port}` : 'Detectando…'}
                 </span>{' '}
@@ -229,7 +252,7 @@ export function NetworkMirrorModal({
               type="button"
               onClick={() => void loadInfo()}
               disabled={loading}
-              title="Actualizar dirección IP y dispositivos conectados"
+              title="Actualizar dirección IP, dispositivos y catálogos"
               className="p-2 rounded-[2px] bg-[#1b2130] hover:bg-[#252d40] border border-white/10 text-[#cbd5e1] cursor-pointer transition-colors disabled:opacity-50"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -237,7 +260,7 @@ export function NetworkMirrorModal({
             <button
               type="button"
               onClick={onClose}
-              aria-label="Cerrar espejo de red"
+              aria-label="Cerrar panel de red local"
               className="p-2 rounded-[2px] bg-[#1b2130] hover:bg-red-900/60 border border-white/10 text-[#cbd5e1] cursor-pointer transition-colors"
             >
               <X className="w-4 h-4" />
@@ -246,7 +269,69 @@ export function NetworkMirrorModal({
         </div>
 
         {/* Contenido */}
-        <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-5">
+        <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4">
+          {/* Fila superior: Toggle Control Remoto LAN + Estado de Catálogos JSON en servidor */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-[3px] bg-[#131722] border border-[#d4af37]/30">
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-[#f5f6f8]">Permitir control remoto LAN</p>
+                <p className="text-[11px] text-[#94a3b8]">
+                  {remoteControlEnabled
+                    ? 'Celulares y tablets en /remote pueden operar en vivo'
+                    : 'Pausado: /remote solo observa en modo lectura'}
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={remoteControlEnabled}
+                onClick={() => onToggleRemoteControl(!remoteControlEnabled)}
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
+                  remoteControlEnabled
+                    ? 'bg-[#d4af37] border-[#f3d06b]'
+                    : 'bg-[#1f2636] border-white/20'
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-[#0c0d11] transition-transform ${
+                    remoteControlEnabled ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-[3px] bg-[#131722] border border-white/10">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Database className="w-4 h-4 text-[#d4af37] shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-[#f5f6f8]">
+                    Catálogos JSON compartidos en servidor
+                  </p>
+                  <p className="font-[family-name:var(--font-mono)] text-[10px] text-[#94a3b8] truncate">
+                    {effectiveCatalogMeta?.bibleAvailable
+                      ? `Biblia OK (${formatKbMb(effectiveCatalogMeta.bibleSize)})`
+                      : 'Biblia pendiente'}{' '}
+                    ·{' '}
+                    {effectiveCatalogMeta?.songsAvailable
+                      ? `Cancioneros OK (${formatKbMb(effectiveCatalogMeta.songsSize)})`
+                      : 'Cancioneros pendientes'}
+                  </p>
+                </div>
+              </div>
+              <span
+                className={`shrink-0 px-2 py-0.5 rounded-[2px] font-[family-name:var(--font-mono)] text-[10px] font-bold uppercase border ${
+                  effectiveCatalogMeta?.bibleAvailable || effectiveCatalogMeta?.songsAvailable
+                    ? 'bg-emerald-950/70 text-emerald-300 border-emerald-500/40'
+                    : 'bg-amber-950/70 text-amber-300 border-amber-500/40'
+                }`}
+              >
+                {effectiveCatalogMeta?.bibleAvailable || effectiveCatalogMeta?.songsAvailable
+                  ? 'Listos'
+                  : 'Sin JSON'}
+              </span>
+            </div>
+          </div>
+
           {/* Selector de interfaz / IP si hay varias */}
           {baseCandidates.length > 1 && (
             <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 bg-[#131722] border border-white/10 rounded-[3px]">
@@ -271,8 +356,8 @@ export function NetworkMirrorModal({
             </div>
           )}
 
-          {/* Selector de las 3 rutas dedicadas */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          {/* Selector de las 4 rutas dedicadas */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
             {ROUTE_OPTIONS.map((opt) => {
               const isSelected = selectedRoute === opt.key;
               return (
@@ -291,14 +376,18 @@ export function NetworkMirrorModal({
                       <Monitor className="w-4 h-4 text-[#d4af37] shrink-0" />
                     ) : opt.key === 'stage' ? (
                       <Radio className="w-4 h-4 text-[#d4af37] shrink-0" />
+                    ) : opt.key === 'remote' ? (
+                      <Smartphone className="w-4 h-4 text-[#d4af37] shrink-0" />
                     ) : (
                       <Tv className="w-4 h-4 text-[#d4af37] shrink-0" />
                     )}
-                    <span className="font-[family-name:var(--font-mono)] text-xs font-bold uppercase tracking-[0.08em]">
+                    <span className="font-[family-name:var(--font-mono)] text-xs font-bold uppercase tracking-[0.06em]">
                       {opt.path}
                     </span>
                   </div>
-                  <p className="text-xs font-medium text-[#f5f6f8]">{opt.shortDesc}</p>
+                  <p className="text-[11px] font-medium text-[#f5f6f8] leading-snug">
+                    {opt.shortDesc}
+                  </p>
                 </button>
               );
             })}
@@ -306,7 +395,6 @@ export function NetworkMirrorModal({
 
           {/* Tarjeta principal con QR + enlace rápido */}
           <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center p-4 bg-[#121622] border border-white/10 rounded-[3px]">
-            {/* Código QR local (offline) */}
             <div className="md:col-span-4 flex flex-col items-center justify-center gap-2">
               <div className="w-44 h-44 rounded-[4px] bg-white p-2 flex items-center justify-center shadow-lg border-2 border-[#d4af37]/60">
                 {qrDataUrl ? (
@@ -326,7 +414,6 @@ export function NetworkMirrorModal({
               </span>
             </div>
 
-            {/* Detalles y acciones del enlace */}
             <div className="md:col-span-8 flex flex-col gap-3 min-w-0">
               <div>
                 <h3 className="text-sm font-bold text-[#f3d06b]">{currentMeta.label}</h3>
@@ -363,7 +450,6 @@ export function NetworkMirrorModal({
                 </div>
               )}
 
-              {/* Campo de enlace con Copiar + Abrir */}
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                 <div className="flex-1 min-w-0 px-3 py-2 bg-[#080a10] border border-white/15 rounded-[2px] font-[family-name:var(--font-mono)] text-xs text-[#f3d06b] truncate select-all">
                   {activeUrl}
@@ -398,10 +484,9 @@ export function NetworkMirrorModal({
                 </div>
               </div>
 
-              {/* Botón de envío inmediato de snapshot */}
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                 <span className="text-[11px] text-[#94a3b8]">
-                  Los clientes nuevos reciben el snapshot inicial automáticamente al conectarse.
+                  Los dispositivos reciben el snapshot inicial y la caché de Biblia/Cantos al conectarse.
                 </span>
                 <button
                   type="button"
@@ -424,10 +509,10 @@ export function NetworkMirrorModal({
             </div>
           </div>
 
-          {/* Lista rápida de los 3 enlaces listos para copiar */}
+          {/* Lista rápida de los 4 enlaces listos para copiar */}
           <div className="space-y-1.5">
             <p className="font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.14em] text-[#94a3b8]">
-              Accesos rápidos en esta red
+              URLs rápidas en esta red local
             </p>
             <div className="grid grid-cols-1 gap-1.5">
               {ROUTE_OPTIONS.map((opt) => {
@@ -463,7 +548,7 @@ export function NetworkMirrorModal({
             </div>
           </div>
 
-          {/* Aviso importante sobre transmisión de video/cámara hacia internet (OBS + RTMP/WebRTC) */}
+          {/* Aviso sobre transmisión de video con cámara y audio hacia internet */}
           <div className="flex items-start gap-3 p-3.5 rounded-[3px] bg-amber-950/30 border border-amber-400/35">
             <Info className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
             <div className="text-xs text-amber-100/90 leading-relaxed space-y-1">
@@ -471,12 +556,10 @@ export function NetworkMirrorModal({
                 Transmisión con cámara y audio hacia internet (YouTube / Facebook / Zoom):
               </p>
               <p>
-                Este espejo sincroniza en tiempo real el <strong>estado de proyección</strong>{' '}
-                (versículos, letras, fondos, avisos y cronómetro) dentro de tu red local. Para
-                transmitir video de cámara y audio en vivo hacia internet, integra la ruta{' '}
+                Este espejo sincroniza el <strong>estado de proyección</strong> y el control en tu
+                red local. Para transmitir video con cámara y audio en vivo hacia internet, añade{' '}
                 <code className="px-1 py-0.5 bg-black/40 rounded text-[#f3d06b]">/lower-third</code>{' '}
-                (o <code className="px-1 py-0.5 bg-black/40 rounded text-[#f3d06b]">/live</code>)
-                como fuente <strong>Browser Source en OBS Studio</strong> y emite desde OBS usando{' '}
+                como <strong>Browser Source en OBS Studio</strong> y emite desde OBS mediante{' '}
                 <strong>RTMP</strong> o <strong>WebRTC</strong>.
               </p>
             </div>

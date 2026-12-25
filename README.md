@@ -26,13 +26,15 @@ Repositorio oficial: [https://github.com/crisdavid010/tabernaculo-feviva-proyekt
   - Basado en reloj real (`Date.now()`) para no perder precisión en segundo plano, con alertas visuales en amarillo y rojo sincronizadas con el proyector.
 - **Sincronización integral con pantalla externa (`/?mode=projector`)**:
   - Canal en tiempo real `BroadcastChannel` con respaldo en `localStorage` e `IndexedDB`, fondos multimedia, oscurecimiento, modos rápidos (`N` Normal, `C` Limpiar texto, `B` Negro, `L` Logo), Lower Thirds / Chroma para OBS y **Seguro en Vivo**.
-- **Espejo Web en Vivo por Red Local (WebSocket + SSE + QR)**:
-  - Conserva `BroadcastChannel` + `localStorage` para el proyector local del mismo equipo y suma sincronización en red desde el servidor (`server-prod.mjs` / `server.ts`) con **snapshot inicial inmediato** al conectarse nuevos dispositivos.
-  - Rutas dedicadas listas para abrir en celulares, tablets, TVs u OBS dentro de la red Wi-Fi/LAN:
-    - `/live` — Pantalla limpia en vivo (sin menús de operador).
-    - `/stage` — Monitor de retorno en alto contraste (texto actual, siguiente bloque, reloj y cronómetro gigante para músicos y predicador).
-    - `/lower-third` — Franja inferior transparente (alpha) para OBS Browser Source, con variantes opcionales `?bg=chroma-green` y `?bg=chroma-blue`.
-  - Desde el botón **Espejo Red** en la barra superior de la consola puedes ver la IP local del equipo, copiar cada enlace y escanear un **código QR generado localmente sin internet**.
+- **Red Local LAN, Control Remoto (`/remote`) y Catálogos Centralizados (WebSocket + SSE + IndexedDB)**:
+  - Conserva `BroadcastChannel` + `localStorage` para el proyector local y suma sincronización bidireccional en red desde `server-prod.mjs` / `server.ts` con **snapshot inicial inmediato** al conectarse nuevos dispositivos.
+  - Catálogos maestros compartidos desde `datos_maestros/` vía `GET /api/catalog/meta`, `GET/POST /api/catalog/biblia` y `GET/POST /api/catalog/cancioneros` (con respaldo `.bak` y evento WebSocket `CATALOG_UPDATED`). Los celulares y tablets cachean `rv1960.json` y `cancioneros_fe_viva.json` en **IndexedDB** y solo descargan cuando cambia la versión/hash del servidor.
+  - Rutas dedicadas en `http://<IP-LOCAL>:3000`:
+    - `/live` — Pantalla limpia en vivo para TV o proyector secundario en red local.
+    - `/stage` — Monitor de retorno en alto contraste (bloque actual grande, siguiente diapositiva, reloj y cronómetro).
+    - `/lower-third` — Franja inferior transparente (alpha) para OBS Browser Source, con variantes `?bg=chroma-green` y `?bg=chroma-blue`.
+    - `/remote` — Consola móvil táctil en modo seguro (Anterior/Siguiente, modos N/C/B/L, tamaño de fuente, Auto-Fit, tipografía, cronómetro, avisos, buscador rápido en Biblia/Cancioneros cacheados y cola de servicio).
+  - Desde el botón **Espejo Red** en la consola PC puedes ver la IP local, activar/desactivar **"Permitir control remoto LAN"**, verificar el estado de los catálogos JSON en servidor, copiar enlaces y escanear el **código QR offline**.
 - **Nota sobre transmisión de video con cámara y audio hacia internet**:
   - El espejo web sincroniza únicamente el **estado de proyección** (versículos, letras, fondos, avisos y cronómetro) en tu red local. Para transmitir **video con cámara y audio en vivo hacia internet** (YouTube, Facebook Live, etc.), agrega `http://<IP-LOCAL>:3000/lower-third` (o `/live`) como **Browser Source** en **OBS Studio** y transmite desde OBS mediante **RTMP** o **WebRTC**.
 - **Easter Egg — Modo Cabina AV**:

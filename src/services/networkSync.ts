@@ -1,4 +1,13 @@
-import type { LiveProjectionState, SlideBackground } from '../types';
+import type {
+  FontFamilyOption,
+  LiveProjectionState,
+  ProjectionMode,
+  RundownItem,
+  SlideBackground,
+  TickerPosition,
+  TickerSpeed,
+} from '../types';
+import type { CatalogMeta } from '../utils/catalogSync';
 import { hydrateLiveState, isLiveProjectionState, resolveMediaRef } from './syncChannel';
 
 export interface LanAddressInfo {
@@ -7,14 +16,26 @@ export interface LanAddressInfo {
   score: number;
 }
 
+export interface RundownSummaryItem {
+  id: string;
+  title: string;
+  subtitle?: string;
+  type: string;
+}
+
 export interface NetworkMirrorInfo {
   primaryIp: string;
   addresses: LanAddressInfo[];
   port: number;
   hostname: string;
   clients: number;
+  viewers?: number;
+  remotes?: number;
+  operators?: number;
   wsEnabled: boolean;
+  remoteControlEnabled: boolean;
   hasSnapshot: boolean;
+  catalogMeta?: CatalogMeta | null;
   seq: number;
   updatedAt: number;
   urls: {
@@ -24,6 +45,7 @@ export interface NetworkMirrorInfo {
     lowerThird: string;
     lowerThirdChromaGreen: string;
     lowerThirdChromaBlue: string;
+    remote: string;
   };
 }
 
@@ -32,6 +54,53 @@ export type NetworkConnectionStatus =
   | 'connected-sse'
   | 'reconnecting'
   | 'offline';
+
+export type RemoteCommand =
+  | { action: 'NEXT' }
+  | { action: 'PREV' }
+  | { action: 'SET_MODE'; mode: ProjectionMode | 'N' | 'C' | 'B' | 'L' }
+  | { action: 'SET_FONT_SIZE'; delta?: number; fontSize?: number }
+  | { action: 'SET_AUTO_FIT'; enabled: boolean }
+  | { action: 'SET_FONT_FAMILY'; fontFamily: FontFamilyOption }
+  | {
+      action: 'TRIGGER_TICKER';
+      enabled: boolean;
+      text?: string;
+      speed?: TickerSpeed;
+      position?: TickerPosition;
+    }
+  | {
+      action: 'TIMER_ACTION';
+      timerAction: 'start' | 'pause' | 'reset' | 'add';
+      seconds?: number;
+      showOnProjection?: boolean;
+    }
+  | {
+      action: 'SELECT_VERSE';
+      reference: string;
+      text: string;
+      subtitle?: string;
+      bookName?: string;
+      chapter?: number;
+      verse?: number;
+    }
+  | {
+      action: 'SELECT_SONG_SLIDE';
+      title: string;
+      label: string;
+      text: string;
+      author?: string;
+      slideIndex?: number;
+      slides?: { label: string; text: string }[];
+    }
+  | { action: 'SELECT_RUNDOWN_ITEM'; itemId: string };
+
+export interface PresenceSnapshot {
+  clients: number;
+  viewers: number;
+  remotes: number;
+  remoteControlEnabled: boolean;
+}
 
 const MAX_INLINE_DATA_URL_CHARS = 350_000;
 
@@ -97,7 +166,16 @@ export function prepareLiveStateForNetwork(state: LiveProjectionState): LiveProj
   };
 }
 
-function buildWsUrl(role: 'operator' | 'viewer'): string {
+export function toRundownSummary(items: RundownItem[]): RundownSummaryItem[] {
+  return items.slice(0, 120).map((item) => ({
+    id: item.id,
+    title: item.title,
+    subtitle: item.subtitle,
+    type: item.type,
+  }));
+}
+
+function buildWsUrl(role: 'operator' | 'viewer' | 'remote'): string {
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   return `${protocol}//${window.location.host}/ws/live?role=${role}`;
 }
@@ -112,38 +190,85 @@ export async function fetchNetworkInfo(): Promise<NetworkMirrorInfo | null> {
   }
 }
 
-export async function fetchServerLiveSnapshot(): Promise<LiveProjectionState | null> {
+export async function setRemoteControlConfig(enabled: boolean): Promise<boolean> {
+  try {
+    const res = await fetch('/api/remote-config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ remoteControlEnabled: enabled }),
+    });
+    if (!res.ok) return enabled;
+    const data = (await res.json()) as { remoteControlEnabled?: boolean };
+    return Boolean(data.remoteControlEnabled);
+  } catch {
+    return enabled;
+  }
+}
+
+export async function fetchServerLiveSnapshot(): Promise<{
+  state: LiveProjectionState | null;
+  remoteControlEnabled: boolean;
+  rundown: RundownSummaryItem[];
+  catalogMeta: CatalogMeta | null;
+}> {
   try {
     const res = await fetch('/api/live/state', { cache: 'no-store' });
-    if (!res.ok) return null;
-    const data = (await res.json()) as { payload?: unknown };
-    if (isLiveProjectionState(data?.payload)) {
-      return hydrateLiveState(data.payload);
+    if (!res.ok) {
+      return { state: null, remoteControlEnabled: true, rundown: [], catalogMeta: null };
     }
-    return null;
+    const data = (await res.json()) as {
+      payload?: unknown;
+      remoteControlEnabled?: boolean;
+      rundown?: RundownSummaryItem[];
+      catalogMeta?: CatalogMeta | null;
+    };
+    return {
+      state: isLiveProjectionState(data?.payload) ? hydrateLiveState(data.payload) : null,
+      remoteControlEnabled: data?.remoteControlEnabled ?? true,
+      rundown: Array.isArray(data?.rundown) ? data.rundown : [],
+      catalogMeta: data?.catalogMeta ?? null,
+    };
   } catch {
-    return null;
+    return { state: null, remoteControlEnabled: true, rundown: [], catalogMeta: null };
   }
+}
+
+export interface NetworkPublisherCallbacks {
+  onPresenceChange?: (info: PresenceSnapshot) => void;
+  onRemoteCommand?: (command: RemoteCommand) => void;
+  onCatalogUpdated?: (catalog: 'biblia' | 'cancioneros', meta: CatalogMeta | null) => void;
+  onRemoteConfigChange?: (enabled: boolean) => void;
 }
 
 export interface NetworkPublisher {
   publish: (liveState: LiveProjectionState, forceHttp?: boolean) => void;
+  publishRundown: (rundown: RundownSummaryItem[]) => void;
+  setRemoteControlEnabled: (enabled: boolean) => void;
   destroy: () => void;
 }
 
 /**
- * Emisor de red para la consola de operador:
- * usa WebSocket (/ws/live?role=operator) con reconexión automática y respaldo HTTP POST /api/live/state.
+ * Emisor/receptor bidireccional para la consola de operador PC:
+ * - Publica estado en vivo y cola de servicio por WebSocket (/ws/live?role=operator) + respaldo HTTP
+ * - Recibe comandos validados desde /remote y eventos CATALOG_UPDATED / PRESENCE.
  */
 export function createNetworkPublisher(
-  onPresenceChange?: (clients: number) => void
+  callbacksOrPresence?: NetworkPublisherCallbacks | ((clients: number) => void)
 ): NetworkPublisher {
+  const callbacks: NetworkPublisherCallbacks =
+    typeof callbacksOrPresence === 'function'
+      ? {
+          onPresenceChange: (info) => callbacksOrPresence(info.clients),
+        }
+      : callbacksOrPresence ?? {};
+
   let ws: WebSocket | null = null;
   let destroyed = false;
   let reconnectTimer: number | null = null;
   let httpDebounceTimer: number | null = null;
   let retryDelayMs = 1000;
   let lastPayload: LiveProjectionState | null = null;
+  let lastRundown: RundownSummaryItem[] = [];
   let lastSentJson = '';
 
   const postHttpSnapshot = async (payload: LiveProjectionState) => {
@@ -151,17 +276,25 @@ export function createNetworkPublisher(
       const res = await fetch('/api/live/state', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ payload, rundown: lastRundown }),
         keepalive: true,
       });
-      if (res.ok && onPresenceChange) {
-        const data = (await res.json()) as { clients?: number };
+      if (res.ok && callbacks.onPresenceChange) {
+        const data = (await res.json()) as {
+          clients?: number;
+          remoteControlEnabled?: boolean;
+        };
         if (typeof data.clients === 'number') {
-          onPresenceChange(data.clients);
+          callbacks.onPresenceChange({
+            clients: data.clients,
+            viewers: data.clients,
+            remotes: 0,
+            remoteControlEnabled: data.remoteControlEnabled ?? true,
+          });
         }
       }
     } catch {
-      // Silencioso en modo offline o preview sin backend
+      // Silencioso en modo offline
     }
   };
 
@@ -179,11 +312,17 @@ export function createNetworkPublisher(
               JSON.stringify({
                 type: 'PUBLISH_STATE',
                 payload: lastPayload,
+                rundown: lastRundown,
               })
             );
           } catch {
-            // Respaldo HTTP si el socket falla al enviar
             void postHttpSnapshot(lastPayload);
+          }
+        } else if (lastRundown.length > 0) {
+          try {
+            socket.send(JSON.stringify({ type: 'PUBLISH_RUNDOWN', rundown: lastRundown }));
+          } catch {
+            // Ignorar
           }
         }
       });
@@ -193,12 +332,32 @@ export function createNetworkPublisher(
           const msg = JSON.parse(String(event.data)) as {
             type?: string;
             clients?: number;
+            viewers?: number;
+            remotes?: number;
+            remoteControlEnabled?: boolean;
+            command?: RemoteCommand;
+            catalog?: 'biblia' | 'cancioneros';
+            meta?: CatalogMeta | null;
           };
-          if (
-            (msg.type === 'PRESENCE' || msg.type === 'SNAPSHOT') &&
-            typeof msg.clients === 'number'
-          ) {
-            onPresenceChange?.(msg.clients);
+
+          if (msg.type === 'PRESENCE' || msg.type === 'SNAPSHOT') {
+            if (typeof msg.clients === 'number') {
+              callbacks.onPresenceChange?.({
+                clients: msg.clients,
+                viewers: msg.viewers ?? msg.clients,
+                remotes: msg.remotes ?? 0,
+                remoteControlEnabled: msg.remoteControlEnabled ?? true,
+              });
+            }
+            if (typeof msg.remoteControlEnabled === 'boolean') {
+              callbacks.onRemoteConfigChange?.(msg.remoteControlEnabled);
+            }
+          } else if (msg.type === 'REMOTE_CONFIG' && typeof msg.remoteControlEnabled === 'boolean') {
+            callbacks.onRemoteConfigChange?.(msg.remoteControlEnabled);
+          } else if (msg.type === 'REMOTE_COMMAND' && msg.command) {
+            callbacks.onRemoteCommand?.(msg.command);
+          } else if (msg.type === 'CATALOG_UPDATED' && msg.catalog) {
+            callbacks.onCatalogUpdated?.(msg.catalog, msg.meta ?? null);
           }
         } catch {
           // Ignorar tramas no válidas
@@ -246,6 +405,7 @@ export function createNetworkPublisher(
             JSON.stringify({
               type: 'PUBLISH_STATE',
               payload: prepared,
+              rundown: lastRundown,
             })
           );
           return;
@@ -264,6 +424,26 @@ export function createNetworkPublisher(
           }
         }, 50);
       }
+    },
+    publishRundown(rundown) {
+      lastRundown = rundown;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        try {
+          ws.send(JSON.stringify({ type: 'PUBLISH_RUNDOWN', rundown }));
+        } catch {
+          // Ignorar
+        }
+      }
+    },
+    setRemoteControlEnabled(enabled) {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        try {
+          ws.send(JSON.stringify({ type: 'SET_REMOTE_CONTROL', enabled }));
+        } catch {
+          // Ignorar
+        }
+      }
+      void setRemoteControlConfig(enabled);
     },
     destroy() {
       destroyed = true;
@@ -287,10 +467,7 @@ export interface NetworkSubscriber {
 }
 
 /**
- * Suscriptor de red solo lectura para /live, /stage y /lower-third:
- * 1) Solicita snapshot HTTP inicial al montar para mostrar contenido inmediato.
- * 2) Mantiene canal WebSocket (/ws/live?role=viewer) con reconexión automática.
- * 3) Activa respaldo SSE (/api/live/stream) automáticamente si WS no está disponible.
+ * Suscriptor de red solo lectura para /live, /stage y /lower-third.
  */
 export function createNetworkSubscriber(options: {
   onState: (state: LiveProjectionState) => void;
@@ -379,10 +556,7 @@ export function createNetworkSubscriber(options: {
             type?: string;
             payload?: unknown;
           };
-          if (
-            (msg.type === 'SNAPSHOT' || msg.type === 'STATE_UPDATE') &&
-            msg.payload
-          ) {
+          if ((msg.type === 'SNAPSHOT' || msg.type === 'STATE_UPDATE') && msg.payload) {
             deliverState(msg.payload);
           }
         } catch {
@@ -415,8 +589,8 @@ export function createNetworkSubscriber(options: {
   };
 
   const requestSnapshot = () => {
-    void fetchServerLiveSnapshot().then((snapshot) => {
-      if (snapshot) deliverState(snapshot);
+    void fetchServerLiveSnapshot().then((res) => {
+      if (res.state) deliverState(res.state);
     });
     if (ws && ws.readyState === WebSocket.OPEN) {
       try {
@@ -434,13 +608,272 @@ export function createNetworkSubscriber(options: {
   };
 
   window.addEventListener('online', handleOnline);
-
-  // 1. Snapshot inmediato por HTTP
   requestSnapshot();
-  // 2. Conexión WebSocket en vivo (con respaldo automático SSE)
   connectWs();
 
   return {
+    requestSnapshot,
+    destroy() {
+      destroyed = true;
+      window.removeEventListener('online', handleOnline);
+      if (reconnectTimer) window.clearTimeout(reconnectTimer);
+      closeSse();
+      if (ws) {
+        try {
+          ws.close();
+        } catch {
+          // Ignorar
+        }
+        ws = null;
+      }
+    },
+  };
+}
+
+export interface RemoteClient {
+  sendCommand: (command: RemoteCommand) => Promise<{ ok: boolean; reason?: string }>;
+  requestSnapshot: () => void;
+  destroy: () => void;
+}
+
+/**
+ * Cliente bidireccional para /remote (celular / tablet):
+ * - Recibe snapshot inicial, actualizaciones de estado, cola de servicio, config remota y CATALOG_UPDATED
+ * - Envía comandos validados por WebSocket (con respaldo HTTP POST /api/live/command).
+ */
+export function createRemoteClient(options: {
+  onState: (state: LiveProjectionState) => void;
+  onStatusChange?: (status: NetworkConnectionStatus) => void;
+  onRemoteEnabledChange?: (enabled: boolean) => void;
+  onRundownChange?: (rundown: RundownSummaryItem[]) => void;
+  onCatalogUpdated?: (catalog: 'biblia' | 'cancioneros', meta: CatalogMeta | null) => void;
+  onCommandRejected?: (reason: string) => void;
+}): RemoteClient {
+  const {
+    onState,
+    onStatusChange,
+    onRemoteEnabledChange,
+    onRundownChange,
+    onCatalogUpdated,
+    onCommandRejected,
+  } = options;
+
+  let destroyed = false;
+  let ws: WebSocket | null = null;
+  let sse: EventSource | null = null;
+  let reconnectTimer: number | null = null;
+  let retryDelayMs = 1000;
+  let wsConnected = false;
+
+  const deliverState = (candidate: unknown) => {
+    if (destroyed || !isLiveProjectionState(candidate)) return;
+    onState(hydrateLiveState(candidate));
+  };
+
+  const closeSse = () => {
+    if (sse) {
+      try {
+        sse.close();
+      } catch {
+        // Ignorar
+      }
+      sse = null;
+    }
+  };
+
+  const startSseFallback = () => {
+    if (destroyed || sse || typeof EventSource === 'undefined') return;
+    try {
+      const es = new EventSource('/api/live/stream');
+      sse = es;
+
+      es.addEventListener('open', () => {
+        if (!wsConnected) onStatusChange?.('connected-sse');
+      });
+
+      const handleStateEvent = (event: MessageEvent<string>) => {
+        try {
+          const parsed = JSON.parse(event.data) as {
+            payload?: unknown;
+            remoteControlEnabled?: boolean;
+          };
+          if (parsed?.payload) deliverState(parsed.payload);
+          if (typeof parsed?.remoteControlEnabled === 'boolean') {
+            onRemoteEnabledChange?.(parsed.remoteControlEnabled);
+          }
+        } catch {
+          // Ignorar
+        }
+      };
+
+      es.addEventListener('snapshot', handleStateEvent as EventListener);
+      es.addEventListener('state', handleStateEvent as EventListener);
+      es.addEventListener('remote_config', ((event: MessageEvent<string>) => {
+        try {
+          const parsed = JSON.parse(event.data) as { remoteControlEnabled?: boolean };
+          if (typeof parsed?.remoteControlEnabled === 'boolean') {
+            onRemoteEnabledChange?.(parsed.remoteControlEnabled);
+          }
+        } catch {
+          // Ignorar
+        }
+      }) as EventListener);
+      es.addEventListener('catalog_updated', ((event: MessageEvent<string>) => {
+        try {
+          const parsed = JSON.parse(event.data) as {
+            catalog?: 'biblia' | 'cancioneros';
+            meta?: CatalogMeta | null;
+          };
+          if (parsed?.catalog) {
+            onCatalogUpdated?.(parsed.catalog, parsed.meta ?? null);
+          }
+        } catch {
+          // Ignorar
+        }
+      }) as EventListener);
+
+      es.addEventListener('error', () => {
+        if (!wsConnected && !destroyed) onStatusChange?.('reconnecting');
+      });
+    } catch {
+      // Ignorar
+    }
+  };
+
+  const connectWs = () => {
+    if (destroyed || typeof window === 'undefined' || typeof WebSocket === 'undefined') {
+      startSseFallback();
+      return;
+    }
+
+    try {
+      const socket = new WebSocket(buildWsUrl('remote'));
+      ws = socket;
+
+      socket.addEventListener('open', () => {
+        wsConnected = true;
+        retryDelayMs = 1000;
+        closeSse();
+        onStatusChange?.('connected-ws');
+      });
+
+      socket.addEventListener('message', (event) => {
+        try {
+          const msg = JSON.parse(String(event.data)) as {
+            type?: string;
+            payload?: unknown;
+            remoteControlEnabled?: boolean;
+            rundown?: RundownSummaryItem[];
+            catalog?: 'biblia' | 'cancioneros';
+            meta?: CatalogMeta | null;
+            reason?: string;
+          };
+
+          if (msg.type === 'SNAPSHOT' || msg.type === 'STATE_UPDATE') {
+            if (msg.payload) deliverState(msg.payload);
+            if (typeof msg.remoteControlEnabled === 'boolean') {
+              onRemoteEnabledChange?.(msg.remoteControlEnabled);
+            }
+            if (Array.isArray(msg.rundown)) {
+              onRundownChange?.(msg.rundown);
+            }
+          } else if (msg.type === 'RUNDOWN_UPDATE' && Array.isArray(msg.rundown)) {
+            onRundownChange?.(msg.rundown);
+          } else if (msg.type === 'REMOTE_CONFIG' && typeof msg.remoteControlEnabled === 'boolean') {
+            onRemoteEnabledChange?.(msg.remoteControlEnabled);
+          } else if (msg.type === 'CATALOG_UPDATED' && msg.catalog) {
+            onCatalogUpdated?.(msg.catalog, msg.meta ?? null);
+          } else if (msg.type === 'COMMAND_REJECTED' && msg.reason) {
+            if (msg.reason === 'REMOTE_CONTROL_DISABLED') {
+              onRemoteEnabledChange?.(false);
+            }
+            onCommandRejected?.(msg.reason);
+          }
+        } catch {
+          // Ignorar
+        }
+      });
+
+      socket.addEventListener('close', () => {
+        if (ws === socket) ws = null;
+        wsConnected = false;
+        if (destroyed) return;
+        onStatusChange?.('reconnecting');
+        startSseFallback();
+        reconnectTimer = window.setTimeout(() => {
+          retryDelayMs = Math.min(8000, Math.round(retryDelayMs * 1.6));
+          connectWs();
+        }, retryDelayMs);
+      });
+
+      socket.addEventListener('error', () => {
+        try {
+          socket.close();
+        } catch {
+          // Ignorar
+        }
+      });
+    } catch {
+      startSseFallback();
+    }
+  };
+
+  const requestSnapshot = () => {
+    void fetchServerLiveSnapshot().then((res) => {
+      if (res.state) deliverState(res.state);
+      onRemoteEnabledChange?.(res.remoteControlEnabled);
+      if (res.rundown.length > 0) onRundownChange?.(res.rundown);
+    });
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      try {
+        ws.send(JSON.stringify({ type: 'REQUEST_STATE' }));
+      } catch {
+        // Ignorar
+      }
+    }
+  };
+
+  const handleOnline = () => {
+    if (destroyed) return;
+    requestSnapshot();
+    if (!wsConnected) connectWs();
+  };
+
+  window.addEventListener('online', handleOnline);
+  requestSnapshot();
+  connectWs();
+
+  return {
+    async sendCommand(command) {
+      if (destroyed) return { ok: false, reason: 'DESTROYED' };
+
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        try {
+          ws.send(JSON.stringify({ type: 'REMOTE_COMMAND', command }));
+          return { ok: true };
+        } catch {
+          // Respaldo HTTP
+        }
+      }
+
+      try {
+        const res = await fetch('/api/live/command', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(command),
+        });
+        const data = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+        if (!res.ok || !data?.ok) {
+          if (data?.error === 'REMOTE_CONTROL_DISABLED') {
+            onRemoteEnabledChange?.(false);
+          }
+          return { ok: false, reason: data?.error || `HTTP_${res.status}` };
+        }
+        return { ok: true };
+      } catch {
+        return { ok: false, reason: 'NETWORK_ERROR' };
+      }
+    },
     requestSnapshot,
     destroy() {
       destroyed = true;
